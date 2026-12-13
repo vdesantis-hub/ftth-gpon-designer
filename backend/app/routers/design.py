@@ -9,11 +9,11 @@ from fastapi.responses import StreamingResponse
 from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill
 from openpyxl.utils import get_column_letter
-from sqlalchemy import func, select
+from sqlalchemy import func, select, true
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.models import Building, Cable, Duct, Link, LinkFiber, Node, Route, Splice, SpliceTray, Splitter, User
+from app.models import Building, Cable, CableRoute, Duct, Link, LinkFiber, Node, Route, Splice, SpliceTray, Splitter, User
 from app.routers.fiber import all_building_paths
 from app.routers.projects import get_project_or_404
 from app.routers.splices import HEADERS as SPLICE_HEADERS
@@ -180,58 +180,71 @@ def checks(project_id: int, _: User = Depends(get_current_user), db: Session = D
 # --- distinta materiali ---------------------------------------------------
 
 
-def bill_of_materials(db: Session, project_id: int) -> list[dict]:
+def bill_of_materials(db: Session, project_id: int, area=None) -> list[dict]:
+    """Distinta del progetto o, con area (poligono shapely WGS84), degli elementi che la toccano."""
     get_project_or_404(project_id, db)
     rows: list[dict] = []
+    area_geom = func.ST_GeomFromText(area.wkt, 4326) if area is not None else None
+
+    def inside(column):
+        return func.ST_Intersects(column, area_geom) if area_geom is not None else true()
+
+    cables_in_area = select(CableRoute.cable_id).join(Route, Route.id == CableRoute.route_id).where(inside(Route.geom))
 
     def add(category: str, item: str, qty: float, unit: str) -> None:
         if qty:
             rows.append({"category": category, "item": item, "quantity": round(qty, 1) if unit == "m" else int(qty), "unit": unit})
 
     for laying, length in db.execute(
-        select(Route.laying, func.sum(Route.length_m)).where(Route.project_id == project_id).group_by(Route.laying).order_by(Route.laying)
+        select(Route.laying, func.sum(Route.length_m)).where(Route.project_id == project_id, inside(Route.geom)).group_by(Route.laying).order_by(Route.laying)
     ):
         add("Infrastruttura", LAYING_NAMES.get(laying, laying), length, "m")
 
     for kind, diameter, length in db.execute(
         select(Duct.kind, Duct.diameter_mm, func.sum(Route.length_m * Duct.quantity))
         .join(Route, Duct.route_id == Route.id)
-        .where(Route.project_id == project_id)
+        .where(Route.project_id == project_id, inside(Route.geom))
         .group_by(Duct.kind, Duct.diameter_mm)
         .order_by(Duct.kind, Duct.diameter_mm)
     ):
         add("Tubi", f"{'Tubo' if kind == 'tubo' else 'Minitubo'} Ø{diameter} mm", length, "m")
 
     cable_meters: dict[tuple[int, str], float] = defaultdict(float)
-    for cable in db.scalars(select(Cable).where(Cable.project_id == project_id)):
+    for cable in db.scalars(select(Cable).where(Cable.project_id == project_id, Cable.id.in_(cables_in_area))):
         cable_meters[(cable.fiber_count, cable.cable_type)] += cable_length(db, cable)
     for (fibers, ctype), length in sorted(cable_meters.items()):
         add("Cavi ottici", f"Cavo {fibers} fibre {ctype}", length, "m")
 
-    for kind, count in db.execute(select(Node.kind, func.count(Node.id)).where(Node.project_id == project_id).group_by(Node.kind)):
+    for kind, count in db.execute(select(Node.kind, func.count(Node.id)).where(Node.project_id == project_id, inside(Node.location)).group_by(Node.kind)):
         add("Nodi", NODE_NAMES.get(kind, kind), count, "pz")
 
     for ratio, count in db.execute(
         select(Splitter.ratio, func.count(Splitter.id))
         .join(Node, Node.id == Splitter.node_id)
-        .where(Node.project_id == project_id)
+        .where(Node.project_id == project_id, inside(Node.location))
         .group_by(Splitter.ratio)
         .order_by(Splitter.ratio)
     ):
         add("Splitter", f"Splitter PLC 1:{ratio}", count, "pz")
 
     splices = db.scalar(
-        select(func.count()).select_from(LinkFiber).join(Link, Link.id == LinkFiber.link_id).where(Link.project_id == project_id, LinkFiber.seq > 0)
+        select(func.count())
+        .select_from(LinkFiber)
+        .join(Link, Link.id == LinkFiber.link_id)
+        .join(Node, Node.id == LinkFiber.from_node_id)
+        .where(Link.project_id == project_id, LinkFiber.seq > 0, inside(Node.location))
     )
     add("Giunzioni", "Giunzioni a fusione sul percorso", splices, "pz")
     manual = db.scalar(
-        select(func.count(Splice.id)).join(Node, Node.id == Splice.node_id).where(Node.project_id == project_id, Splice.kind == "manuale")
+        select(func.count(Splice.id))
+        .join(Node, Node.id == Splice.node_id)
+        .where(Node.project_id == project_id, Splice.kind == "manuale", inside(Node.location))
     )
     add("Giunzioni", "Giunzioni a fusione inserite a mano", manual, "pz")
     for capacity, count in db.execute(
         select(SpliceTray.capacity, func.count(SpliceTray.id))
         .join(Node, Node.id == SpliceTray.node_id)
-        .where(Node.project_id == project_id)
+        .where(Node.project_id == project_id, inside(Node.location))
         .group_by(SpliceTray.capacity)
         .order_by(SpliceTray.capacity)
     ):
@@ -239,7 +252,7 @@ def bill_of_materials(db: Session, project_id: int) -> list[dict]:
 
     drops = db.execute(
         select(func.count(Building.id), func.sum(Building.drop_length_m), func.sum(Building.units)).where(
-            Building.project_id == project_id, Building.pte_node_id.is_not(None)
+            Building.project_id == project_id, Building.pte_node_id.is_not(None), inside(Building.location)
         )
     ).one()
     add("Collegamenti d'utente", "Edifici collegati ai PTE", drops[0], "pz")
@@ -269,11 +282,15 @@ def _sheet(wb: Workbook, title: str, headers: list[str], rows: list[list], first
     return ws
 
 
-def _splice_rows(db: Session, project_id: int) -> list[list]:
-    """Piano di giunzione di tutti i nodi con cartelle o giunzioni (anche quelle dei percorsi)."""
+def splice_rows(db: Session, project_id: int, node_ids_in: set[int] | None = None) -> list[list]:
+    """Piano di giunzione dei nodi con cartelle o giunzioni (anche quelle dei percorsi), eventualmente solo quelli indicati."""
     node_ids = set(db.scalars(select(LinkFiber.to_node_id).join(Link, Link.id == LinkFiber.link_id).where(Link.project_id == project_id)))
     node_ids |= set(db.scalars(select(SpliceTray.node_id).join(Node, Node.id == SpliceTray.node_id).where(Node.project_id == project_id)))
     node_ids |= set(db.scalars(select(Splice.node_id).join(Node, Node.id == Splice.node_id).where(Node.project_id == project_id)))
+    if node_ids_in is not None:
+        node_ids &= node_ids_in
+    if node_ids_in is not None:
+        node_ids &= node_ids_in
     rows = []
     for node in sorted((db.get(Node, i) for i in node_ids), key=lambda n: n.code or ""):
         for r in splice_plan_rows(node_splice_plan(db, node)):
@@ -304,7 +321,7 @@ def bom_excel(project_id: int, _: User = Depends(get_current_user), db: Session 
     )
     _sheet(wb, "Controlli", ["Gravità", "Controllo", "Descrizione"],
            [[i["severity"], i["code"], i["message"]] for i in run_checks(db, project_id)])
-    _sheet(wb, "Giunzioni", ["Nodo", *SPLICE_HEADERS], _splice_rows(db, project_id))
+    _sheet(wb, "Giunzioni", ["Nodo", *SPLICE_HEADERS], splice_rows(db, project_id))
     rules = project_rules(project).model_dump()
     _sheet(wb, "Regole", ["Regola", "Valore"], [[k, v] for k, v in rules.items()])
 

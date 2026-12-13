@@ -645,3 +645,46 @@ table.splices td:nth-child(3) {
 table.splices td.actions {
   width: 200px;
 }
+
+.doc-dialog {
+  width: min(720px, 94vw);
+}
+.doc-dialog h3 {
+  margin: 14px 0 8px;
+}
+.doc-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 12px;
+}
+.doc-grid label {
+  margin-bottom: 8px;
+}
+.doc-logo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.doc-logo img {
+  max-height: 48px;
+  max-width: 140px;
+  object-fit: contain;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 2px;
+}
+.file-button {
+  display: inline-block;
+  flex-direction: row;
+  margin: 0;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 13px;
+}
+.export-doc {
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+}

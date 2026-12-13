@@ -179,7 +179,7 @@ const EXPORTS: { format: ExportFormat; label: string; hint: string }[] = [
 
 const BACKGROUND_LABELS: Record<PdfBackground, string> = { mappa: 'Mappa OpenStreetMap', ortofoto: 'Ortofoto', nessuno: 'Nessuno' }
 
-export function ExportSection({ projectId }: { projectId: number }) {
+export function ExportSection({ projectId, onDocArea, onDocAll }: { projectId: number; onDocArea: () => void; onDocAll: () => void }) {
   const [busy, setBusy] = useState<ExportFormat | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [backgrounds, setBackgrounds] = useState<PdfBackground[]>(['mappa', 'nessuno'])
@@ -203,7 +203,16 @@ export function ExportSection({ projectId }: { projectId: number }) {
 
   return (
     <div className="export">
-      <h3>Esporta progetto</h3>
+      <h3>Documentazione</h3>
+      <div className="export-doc">
+        <button onClick={onDocArea} title="Disegna sulla mappa l'area da stampare">
+          Stampa documentazione di un'area
+        </button>
+        <button className="secondary" onClick={onDocAll}>
+          Stampa documentazione di tutto il progetto
+        </button>
+      </div>
+      <h3 style={{ marginTop: 14 }}>Esporta progetto</h3>
       <div className="export-grid">
         {EXPORTS.map((e) => (
           <button key={e.format} className="secondary" title={e.hint} disabled={busy !== null} onClick={() => run(e.format)}>

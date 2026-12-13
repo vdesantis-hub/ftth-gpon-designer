@@ -69,10 +69,14 @@ interface Props {
   onMoveNode: (id: number, coordinates: Coordinate) => void
   onSelect: (selection: Selection) => void
   onCancelTool: () => void
+  /** Area disegnata con lo strumento "area" (anello aperto, almeno 3 vertici). */
+  onAreaDrawn?: (coordinates: Coordinate[]) => void
+  /** Area da evidenziare sulla mappa. */
+  area?: Coordinate[] | null
 }
 
 export default function NetworkMap(props: Props) {
-  const { buildings, footprints, network, cables, drops, bbox, focus, tool, selection } = props
+  const { buildings, footprints, network, cables, drops, bbox, focus, tool, selection, area } = props
   const container = useRef<HTMLDivElement>(null)
   const map = useRef<maplibregl.Map | null>(null)
   const [ready, setReady] = useState(false)
@@ -103,7 +107,8 @@ export default function NetworkMap(props: Props) {
     const setDraft = (coords: Coordinate[], cursor?: Coordinate) => {
       live.current.draft = coords
       setDraftCount(coords.length)
-      const line = cursor ? [...coords, cursor] : coords
+      let line = cursor ? [...coords, cursor] : coords
+      if (live.current.props.tool.type === 'area' && line.length >= 2) line = [...line, coords[0]]
       ;(m.getSource('draft') as GeoJSONSource | undefined)?.setData({
         type: 'FeatureCollection',
         features: [
@@ -150,9 +155,12 @@ export default function NetworkMap(props: Props) {
 
     const finishRoute = () => {
       const coords = live.current.draft.filter((c, i, all) => i === 0 || c[0] !== all[i - 1][0] || c[1] !== all[i - 1][1])
+      const isArea = live.current.props.tool.type === 'area'
+      if (isArea && coords.length < 3) return
       setDraft([])
       showSnap(null)
-      if (coords.length >= 2) live.current.props.onCreateRoute(coords)
+      if (isArea) live.current.props.onAreaDrawn?.(coords)
+      else if (coords.length >= 2) live.current.props.onCreateRoute(coords)
     }
 
     let dragging: { id: number; moved: boolean } | null = null
@@ -166,7 +174,15 @@ export default function NetworkMap(props: Props) {
       m.addSource('drops', { type: 'geojson', data: EMPTY })
       m.addSource('draft', { type: 'geojson', data: EMPTY })
       m.addSource('snap', { type: 'geojson', data: EMPTY })
+      m.addSource('area', { type: 'geojson', data: EMPTY })
 
+      m.addLayer({ id: 'area-fill', type: 'fill', source: 'area', paint: { 'fill-color': '#fd7e14', 'fill-opacity': 0.08 } })
+      m.addLayer({
+        id: 'area-line',
+        type: 'line',
+        source: 'area',
+        paint: { 'line-color': '#d9480f', 'line-width': 2, 'line-dasharray': [3, 2] },
+      })
       m.addLayer({ id: 'footprints-fill', type: 'fill', source: 'footprints', paint: { 'fill-color': '#4f6d8f', 'fill-opacity': 0.2 } })
       m.addLayer({ id: 'footprints-line', type: 'line', source: 'footprints', paint: { 'line-color': '#4f6d8f', 'line-width': 1 } })
       m.addLayer({
@@ -277,6 +293,10 @@ export default function NetworkMap(props: Props) {
         setDraft([...live.current.draft, coord])
         return
       }
+      if (t.type === 'area') {
+        setDraft([...live.current.draft, [e.lngLat.lng, e.lngLat.lat]])
+        return
+      }
       const box: [maplibregl.PointLike, maplibregl.PointLike] = [
         [e.point.x - 5, e.point.y - 5],
         [e.point.x + 5, e.point.y + 5],
@@ -309,7 +329,7 @@ export default function NetworkMap(props: Props) {
     })
 
     m.on('dblclick', (e) => {
-      if (live.current.props.tool.type !== 'route') return
+      if (live.current.props.tool.type !== 'route' && live.current.props.tool.type !== 'area') return
       e.preventDefault()
       finishRoute()
     })
@@ -335,6 +355,11 @@ export default function NetworkMap(props: Props) {
         const { coord, snapped } = snap(e)
         showSnap(snapped ? coord : null)
         if (live.current.draft.length) setDraft(live.current.draft, coord)
+        canvas.style.cursor = 'crosshair'
+        return
+      }
+      if (t.type === 'area') {
+        if (live.current.draft.length) setDraft(live.current.draft, [e.lngLat.lng, e.lngLat.lat])
         canvas.style.cursor = 'crosshair'
         return
       }
@@ -467,6 +492,15 @@ export default function NetworkMap(props: Props) {
   }, [ready, focus])
 
   useEffect(() => {
+    if (!ready) return
+    ;(map.current!.getSource('area') as GeoJSONSource).setData(
+      area && area.length >= 3
+        ? { type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [[...area, area[0]]] } }
+        : EMPTY,
+    )
+  }, [ready, area])
+
+  useEffect(() => {
     if (!ready || !ORTHO_TILES) return
     map.current!.setLayoutProperty('ortho', 'visibility', ortho ? 'visible' : 'none')
   }, [ready, ortho])
@@ -482,6 +516,11 @@ export default function NetworkMap(props: Props) {
     hint = cableStart
       ? `Cavo da ${cableStart}: clic sul nodo di arrivo. Il percorso segue le tratte più corte. Esc annulla.`
       : `Cavo da ${tool.fiberCount} fibre: clic sul nodo di partenza.`
+  if (tool.type === 'area')
+    hint =
+      draftCount < 3
+        ? "Documentazione: clic per i vertici dell'area da stampare (almeno 3). Esc annulla."
+        : "Clic per altri vertici, doppio clic o Invio per chiudere l'area, Backspace annulla un vertice."
   if (tool.type === 'select' && selection?.type === 'node') hint = 'Trascina il nodo selezionato per spostarlo.'
 
   return (

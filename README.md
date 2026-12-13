@@ -126,6 +126,20 @@ Dal pannello di un nodo, pulsante **Cartelle e giunzioni**:
 - **Distinta materiali** in Excel: metri per tipo di posa, tubi, cavi per tipo, nodi, splitter, giunzioni e
   collegamenti d'utente, più i fogli con il budget di ogni edificio, i controlli e le regole usate.
 
+## Documentazione di un'area
+
+Pensata anche per il progetto unico con tutta la rete: nella barra laterale **Stampa documentazione di un'area**,
+poi clic sulla mappa per i vertici dell'area (doppio clic o Invio per chiudere), oppure **di tutto il progetto**.
+Nella finestra si scrive l'intestazione (azienda, titolo, area o località, redatto da, revisione, note, logo PNG o
+JPEG), che resta salvata nel browser, e si scelgono le parti:
+
+- tavola A3 inquadrata sull'area, con il bordo dell'area, legenda e cartiglio con l'intestazione;
+- distinta materiali, edifici con budget ottico, piani di giunzione dei nodi e controlli, su pagine A4 con
+  intestazione, logo e numero di pagina.
+
+Si scarica il **PDF** o un **pacchetto ZIP** con PDF, Excel, DXF e GeoPackage dell'area. Entrano gli elementi che
+toccano l'area (le tratte e i cavi che la attraversano sono interi). API: `POST /api/projects/{id}/documentazione`.
+
 ## Esportazione
 
 Dalla sezione **Esporta progetto** della barra laterale (o `GET /api/projects/{id}/export/{formato}`):

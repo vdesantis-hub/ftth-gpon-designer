@@ -5,6 +5,7 @@ import { api, type FeatureCollection, type ImportResult, type Project } from '..
 import { ChecksPanel, ExportSection, RulesDialog } from '../components/DesignPanels'
 import { AssignBuildings, BuildingPanel, CablePanel, SplittersSection } from '../components/FiberPanels'
 import Header from '../components/Header'
+import DocDialog from '../components/DocDialog'
 import ImportDialog from '../components/ImportDialog'
 import SpliceDialog from '../components/SpliceDialog'
 import NetworkMap from '../components/NetworkMap'
@@ -31,6 +32,8 @@ export default function ProjectMapPage() {
   const [rulesKey, setRulesKey] = useState(0)
   const [focus, setFocus] = useState<{ coordinates: Coordinate; key: number } | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [docArea, setDocArea] = useState<Coordinate[] | null>(null)
+  const [docOpen, setDocOpen] = useState(false)
   const [spliceNode, setSpliceNode] = useState<number | null>(null)
   const [toast, setToast] = useState<{ kind: 'ok' | 'error'; text: string; id: number } | null>(null)
 
@@ -212,6 +215,22 @@ export default function ProjectMapPage() {
   return (
     <div className="map-page">
       <Header>{project && <strong>{project.name}</strong>}</Header>
+      {docOpen && project && (
+        <DocDialog
+          projectId={projectId}
+          projectName={project.name}
+          area={docArea}
+          onRedraw={() => {
+            setDocOpen(false)
+            setDocArea(null)
+            chooseTool({ type: 'area' })
+          }}
+          onClose={() => {
+            setDocOpen(false)
+            setDocArea(null)
+          }}
+        />
+      )}
       {spliceNode !== null && (
         <SpliceDialog
           projectId={projectId}
@@ -353,7 +372,17 @@ export default function ProjectMapPage() {
                   Scarica distinta Excel
                 </button>
               </div>
-              <ExportSection projectId={projectId} />
+              <ExportSection
+                projectId={projectId}
+                onDocArea={() => {
+                  setDocArea(null)
+                  chooseTool({ type: 'area' })
+                }}
+                onDocAll={() => {
+                  setDocArea(null)
+                  setDocOpen(true)
+                }}
+              />
 
               <SummaryPanel summary={summary} />
             </>
@@ -369,6 +398,12 @@ export default function ProjectMapPage() {
           bbox={project?.bbox ?? null}
           tool={tool}
           selection={selection}
+          area={docArea}
+          onAreaDrawn={(coords) => {
+            setDocArea(coords)
+            setTool({ type: 'select' })
+            setDocOpen(true)
+          }}
           {...handlers}
         />
       </div>

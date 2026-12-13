@@ -268,3 +268,31 @@ class SpliceUpdate(BaseModel):
     tray_id: int | None = None
     position: int | None = Field(default=None, ge=1)
     notes: str | None = Field(default=None, max_length=500)
+
+
+# --- documentazione di un'area ------------------------------------------------
+
+DocSection = Literal["tavola", "distinta", "edifici", "giunzioni", "controlli"]
+
+
+class DocHeader(BaseModel):
+    azienda: str | None = Field(default=None, max_length=120)
+    titolo: str | None = Field(default=None, max_length=200)
+    sottotitolo: str | None = Field(default=None, max_length=200)
+    redatto_da: str | None = Field(default=None, max_length=120)
+    revisione: str | None = Field(default=None, max_length=40)
+    note: str | None = Field(default=None, max_length=500)
+    logo: str | None = Field(default=None, max_length=2_000_000, description="Immagine PNG o JPEG come data URL o base64")
+
+
+class AreaPolygon(BaseModel):
+    type: Literal["Polygon"] = "Polygon"
+    coordinates: list[list[Coordinate]] = Field(min_length=1)
+
+
+class DocRequest(BaseModel):
+    area: AreaPolygon | None = None
+    header: DocHeader = DocHeader()
+    sections: list[DocSection] = ["tavola", "distinta", "edifici", "giunzioni", "controlli"]
+    sfondo: Literal["mappa", "ortofoto", "nessuno"] = "mappa"
+    formato: Literal["pdf", "zip"] = "pdf"

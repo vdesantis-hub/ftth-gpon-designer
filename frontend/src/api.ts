@@ -203,15 +203,28 @@ export const api = {
     request<SplicePlan>(`/projects/${projectId}/splices/${spliceId}`, { method: 'DELETE' }),
   downloadSplices: (projectId: number, nodeId: number) =>
     download(`/api/projects/${projectId}/nodes/${nodeId}/splices.xlsx`, 'giunzioni.xlsx'),
+  documentation: (projectId: number, body: DocRequest) =>
+    download(`/api/projects/${projectId}/documentazione`, `documentazione.${body.formato}`, body),
   exportOptions: (projectId: number) => request<{ backgrounds: PdfBackground[] }>(`/projects/${projectId}/export-options`),
 }
 
 export type ExportFormat = 'pdf' | 'dxf' | 'gpkg' | 'shp' | 'kml' | 'geojson'
 export type PdfBackground = 'mappa' | 'ortofoto' | 'nessuno'
 
-async function download(path: string, fallbackName: string) {
-  const res = await fetch(path, { headers: { Authorization: `Bearer ${tokenStore.get() ?? ''}` } })
-  if (!res.ok) throw new ApiError(res.status, `Errore ${res.status} nello scaricamento`)
+async function download(path: string, fallbackName: string, body?: unknown) {
+  const headers: Record<string, string> = { Authorization: `Bearer ${tokenStore.get() ?? ''}` }
+  if (body !== undefined) headers['Content-Type'] = 'application/json'
+  const res = await fetch(path, body === undefined ? { headers } : { method: 'POST', headers, body: JSON.stringify(body) })
+  if (!res.ok) {
+    let message = `Errore ${res.status} nello scaricamento`
+    try {
+      const data = await res.json()
+      if (typeof data.detail === 'string') message = data.detail
+    } catch {
+      /* risposta senza JSON */
+    }
+    throw new ApiError(res.status, message)
+  }
   const name = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') ?? '')?.[1] ?? fallbackName
   const url = URL.createObjectURL(await res.blob())
   const a = document.createElement('a')
@@ -269,4 +282,24 @@ export interface NewSplice {
   b: { cable_id: number; fiber: number }
   tray_id?: number | null
   notes?: string | null
+}
+
+export type DocSection = 'tavola' | 'distinta' | 'edifici' | 'giunzioni' | 'controlli'
+
+export interface DocHeader {
+  azienda: string
+  titolo: string
+  sottotitolo: string
+  redatto_da: string
+  revisione: string
+  note: string
+  logo: string | null
+}
+
+export interface DocRequest {
+  area: { type: 'Polygon'; coordinates: [number, number][][] } | null
+  header: DocHeader
+  sections: DocSection[]
+  sfondo: PdfBackground
+  formato: 'pdf' | 'zip'
 }

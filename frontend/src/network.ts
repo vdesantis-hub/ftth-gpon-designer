@@ -156,6 +156,7 @@ export type Tool =
   | { type: 'node'; kind: NodeKind }
   | { type: 'route'; laying: LayingType }
   | { type: 'cable'; fiberCount: number }
+  | { type: 'area' }
 
 export type Selection =
   | { type: 'node'; id: number }
