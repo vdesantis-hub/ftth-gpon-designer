@@ -321,7 +321,7 @@ export default function ProjectMapPage() {
                   Scarica distinta Excel
                 </button>
               </div>
-              <ExportSection onExport={(format) => api.exportProject(projectId, format)} />
+              <ExportSection projectId={projectId} />
 
               <SummaryPanel summary={summary} />
             </>

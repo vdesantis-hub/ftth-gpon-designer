@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { api, type ExportFormat } from '../api'
+import { api, type ExportFormat, type PdfBackground } from '../api'
 import { BUDGET_COLORS, formatDb, type Budget, type Checks, type DesignRules, type Issue } from '../network'
 
 export function BudgetTable({ budget }: { budget: Budget }) {
@@ -177,15 +177,23 @@ const EXPORTS: { format: ExportFormat; label: string; hint: string }[] = [
   { format: 'geojson', label: 'GeoJSON', hint: 'Archivio zip, un file per livello' },
 ]
 
-export function ExportSection({ onExport }: { onExport: (format: ExportFormat) => Promise<void> }) {
+const BACKGROUND_LABELS: Record<PdfBackground, string> = { mappa: 'Mappa OpenStreetMap', ortofoto: 'Ortofoto', nessuno: 'Nessuno' }
+
+export function ExportSection({ projectId }: { projectId: number }) {
   const [busy, setBusy] = useState<ExportFormat | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [backgrounds, setBackgrounds] = useState<PdfBackground[]>(['mappa', 'nessuno'])
+  const [background, setBackground] = useState<PdfBackground>('mappa')
+
+  useEffect(() => {
+    api.exportOptions(projectId).then((o) => setBackgrounds(o.backgrounds), () => undefined)
+  }, [projectId])
 
   async function run(format: ExportFormat) {
     setBusy(format)
     setError(null)
     try {
-      await onExport(format)
+      await api.exportProject(projectId, format, background)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Errore')
     } finally {
@@ -203,6 +211,16 @@ export function ExportSection({ onExport }: { onExport: (format: ExportFormat) =
           </button>
         ))}
       </div>
+      <label className="export-bg">
+        Sfondo PDF
+        <select value={background} onChange={(e) => setBackground(e.target.value as PdfBackground)}>
+          {backgrounds.map((b) => (
+            <option key={b} value={b}>
+              {BACKGROUND_LABELS[b]}
+            </option>
+          ))}
+        </select>
+      </label>
       {error && <p className="error">{error}</p>}
     </div>
   )

@@ -4,9 +4,19 @@ import zipfile
 import ezdxf
 import pyogrio
 import pytest
+from PIL import Image
 
+import app.services.basemap as basemap
 from tests.test_design import designed  # noqa: F401  (fixture)
 from tests.test_fiber import net  # noqa: F401  (fixture)
+
+
+@pytest.fixture(autouse=True)
+def offline_tiles(monkeypatch):
+    """Nessuna richiesta di rete nei test: tessere finte."""
+    calls = []
+    monkeypatch.setattr(basemap, "fetch_tile", lambda u, t, c: calls.append(u) or _fake_tile(u, t, c))
+    return calls
 
 
 def _get(client, data, fmt):
@@ -85,3 +95,41 @@ def test_empty_project_and_errors(client, user_headers):
     assert client.get(f"/api/projects/{pid}/export/xls", headers=user_headers).status_code == 422
     assert client.get(f"/api/projects/{pid}/export/pdf").status_code == 401
     assert client.get("/api/projects/9999/export/pdf", headers=user_headers).status_code == 404
+
+
+def _fake_tile(url, timeout, cache_dir):
+    buf = io.BytesIO()
+    Image.new("RGB", (256, 256), (200, 220, 240)).save(buf, "PNG")
+    return buf.getvalue()
+
+
+def test_basemap_mosaic():
+    bounds = (1440000.0, 5080000.0, 1442000.0, 5082000.0)  # circa 2 km a Latina
+    assert 13 <= basemap.choose_zoom(bounds, 2400) <= 17
+    seen = []
+    bg = basemap.build_basemap(bounds, "https://t/{z}/{x}/{y}.png", "© prova", fetch=lambda u, t, c: seen.append(u) or _fake_tile(u, t, c))
+    assert bg.image.shape[2] == 3 and len(seen) <= 64
+    xmin, xmax, ymin, ymax = bg.extent
+    assert xmin <= bounds[0] and xmax >= bounds[2] and ymin <= bounds[1] and ymax >= bounds[3]
+    assert all(u.startswith("https://t/") and "{" not in u for u in seen)
+
+
+def test_pdf_backgrounds(client, designed, offline_tiles):  # noqa: F811
+    calls = offline_tiles
+    r = client.get(f"{designed['base']}/export/pdf?sfondo=mappa", headers=designed["h"])
+    assert r.status_code == 200 and calls
+    calls.clear()
+    assert client.get(f"{designed['base']}/export/pdf?sfondo=nessuno", headers=designed["h"]).status_code == 200
+    assert not calls
+    # Senza ortofoto configurata.
+    assert client.get(f"{designed['base']}/export/pdf?sfondo=ortofoto", headers=designed["h"]).status_code == 422
+    assert client.get(f"{designed['base']}/export-options", headers=designed["h"]).json() == {"backgrounds": ["mappa", "nessuno"]}
+
+
+def test_pdf_when_tiles_fail(client, designed, monkeypatch):  # noqa: F811
+    def broken(*_):
+        raise OSError("rete assente")
+
+    monkeypatch.setattr(basemap, "fetch_tile", broken)
+    r = client.get(f"{designed['base']}/export/pdf", headers=designed["h"])
+    assert r.status_code == 200 and r.content.startswith(b"%PDF")

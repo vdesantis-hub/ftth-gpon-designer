@@ -186,11 +186,13 @@ export const api = {
   budget: (projectId: number) => request<BudgetReport>(`/projects/${projectId}/budget`),
   checks: (projectId: number) => request<Checks>(`/projects/${projectId}/checks`),
   downloadBom: (projectId: number) => download(`/api/projects/${projectId}/bom.xlsx`, 'distinta.xlsx'),
-  exportProject: (projectId: number, format: ExportFormat) =>
-    download(`/api/projects/${projectId}/export/${format}`, `progetto.${format}`),
+  exportProject: (projectId: number, format: ExportFormat, background: PdfBackground = 'mappa') =>
+    download(`/api/projects/${projectId}/export/${format}?sfondo=${background}`, `progetto.${format}`),
+  exportOptions: (projectId: number) => request<{ backgrounds: PdfBackground[] }>(`/projects/${projectId}/export-options`),
 }
 
 export type ExportFormat = 'pdf' | 'dxf' | 'gpkg' | 'shp' | 'kml' | 'geojson'
+export type PdfBackground = 'mappa' | 'ortofoto' | 'nessuno'
 
 async function download(path: string, fallbackName: string) {
   const res = await fetch(path, { headers: { Authorization: `Bearer ${tokenStore.get() ?? ''}` } })

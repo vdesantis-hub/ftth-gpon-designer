@@ -500,3 +500,16 @@ ol.path li.step-splice {
   padding: 6px 4px;
   font-size: 13px;
 }
+.export-bg {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 8px;
+  font-size: 13px;
+}
+.export-bg select {
+  padding: 4px 6px;
+  font-size: 13px;
+}

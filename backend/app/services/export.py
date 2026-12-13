@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import math
 import json
 import tempfile
 import zipfile
@@ -280,22 +281,30 @@ def _num(value: float, decimals: int = 1) -> str:
     return text.replace(",", "X").replace(".", ",").replace("X", ".")
 
 
-def _scale_bar(ax, extent_m: float) -> None:
+def _scale_bar(ax, extent_m: float, factor: float = 1.0) -> None:
+    """Barra di scala e nord. factor converte metri reali in unità della mappa (Web Mercator: 1/cos(lat))."""
     nice = [10, 20, 50, 100, 200, 500, 1000, 2000, 5000]
     length = next((n for n in nice if n >= extent_m / 6), nice[-1])
     x0, x1 = ax.get_xlim()
     y0, y1 = ax.get_ylim()
     bx, by = x0 + (x1 - x0) * 0.04, y0 + (y1 - y0) * 0.04
-    ax.plot([bx, bx + length], [by, by], color="black", linewidth=3, solid_capstyle="butt")
-    ax.text(bx + length / 2, by + (y1 - y0) * 0.012, f"{length} m" if length < 1000 else f"{length // 1000} km", ha="center", fontsize=8)
+    ax.add_patch(plt.Rectangle((bx - (x1 - x0) * 0.01, by - (y1 - y0) * 0.012), length * factor + (x1 - x0) * 0.02, (y1 - y0) * 0.05,
+                               facecolor="white", edgecolor="none", alpha=0.85, zorder=7))
+    ax.plot([bx, bx + length * factor], [by, by], color="black", linewidth=3, solid_capstyle="butt", zorder=8)
+    ax.text(bx + length * factor / 2, by + (y1 - y0) * 0.012, f"{length} m" if length < 1000 else f"{length // 1000} km", ha="center", fontsize=8, zorder=8)
     nx, ny = x1 - (x1 - x0) * 0.04, y1 - (y1 - y0) * 0.1
     ax.annotate("N", xy=(nx, ny + (y1 - y0) * 0.05), xytext=(nx, ny), ha="center", fontsize=10, fontweight="bold",
-                arrowprops={"arrowstyle": "-|>", "color": "black"})
+                arrowprops={"arrowstyle": "-|>", "color": "black"}, zorder=8,
+                bbox={"boxstyle": "round,pad=0.2", "fc": "white", "ec": "none", "alpha": 0.85})
 
 
-def export_pdf(layers, project: Project, bom: list[dict], budget_summary: dict, rules: dict) -> bytes:
-    epsg = project_epsg(layers)
-    utm = {name: gdf.to_crs(epsg) for name, gdf in layers.items()}
+def export_pdf(layers, project: Project, bom: list[dict], budget_summary: dict, rules: dict, basemap=None) -> bytes:
+    """Tavola PDF. basemap: funzione (xmin, ymin, xmax, ymax in EPSG:3857) -> Basemap, oppure None senza sfondo."""
+    # La planimetria è in Web Mercator, come le tessere di sfondo; la scala tiene conto della latitudine.
+    merc = {name: gdf.to_crs(3857) for name, gdf in layers.items()}
+    center = _project_bounds(layers)
+    factor = 1 / math.cos(math.radians(center[1])) if center else 1.0
+    background_note = None
     buffer = io.BytesIO()
     with PdfPages(buffer) as pdf:
         # Tavola A3 orizzontale: planimetria a sinistra, legenda e cartiglio a destra.
@@ -306,35 +315,46 @@ def export_pdf(layers, project: Project, bom: list[dict], budget_summary: dict, 
         ax.set_yticks([])
         ax.set_xlabel("")
         ax.set_ylabel("")
-        for gdf in (utm["collegamenti"],):
+        for gdf in (merc["collegamenti"],):
             if not gdf.empty:
                 gdf.plot(ax=ax, color="#868e96", linewidth=0.5, linestyle="--", zorder=1)
         for laying, color in LAYING_COLORS.items():
-            sub = utm["tratte"][utm["tratte"]["posa"] == laying] if not utm["tratte"].empty else utm["tratte"]
+            sub = merc["tratte"][merc["tratte"]["posa"] == laying] if not merc["tratte"].empty else merc["tratte"]
             if not sub.empty:
                 sub.plot(ax=ax, color=color, linewidth=3, linestyle="--" if laying == "aereo" else "-", zorder=2)
-        if not utm["cavi"].empty:
-            utm["cavi"].plot(ax=ax, color="#212529", linewidth=0.9, zorder=3)
-        if not utm["edifici"].empty:
-            colors = utm["edifici"]["esito"].map(STATUS_COLORS).fillna(STATUS_COLORS["non assegnato"])
-            utm["edifici"].plot(ax=ax, color=colors, markersize=14, edgecolor="white", linewidth=0.4, zorder=4)
+        if not merc["cavi"].empty:
+            merc["cavi"].plot(ax=ax, color="#212529", linewidth=0.9, zorder=3)
+        if not merc["edifici"].empty:
+            colors = merc["edifici"]["esito"].map(STATUS_COLORS).fillna(STATUS_COLORS["non assegnato"])
+            merc["edifici"].plot(ax=ax, color=colors, markersize=14, edgecolor="white", linewidth=0.4, zorder=4)
         for kind, color in NODE_COLORS.items():
-            sub = utm["nodi"][utm["nodi"]["tipo"] == kind] if not utm["nodi"].empty else utm["nodi"]
+            sub = merc["nodi"][merc["nodi"]["tipo"] == kind] if not merc["nodi"].empty else merc["nodi"]
             if not sub.empty:
                 sub.plot(ax=ax, color=color, markersize=70 if kind in ("pop", "armadio") else 40, edgecolor="white", linewidth=1, zorder=5)
                 for row, geom in zip(sub.to_dict("records"), sub.geometry, strict=True):
                     ax.annotate(row["codice"], (geom.x, geom.y), xytext=(5, 5), textcoords="offset points", fontsize=7, zorder=6,
                                 bbox={"boxstyle": "round,pad=0.15", "fc": "white", "ec": "none", "alpha": 0.8})
-        frames = [g for g in utm.values() if not g.empty]
+        frames = [g for g in merc.values() if not g.empty]
         if frames:
             minx = min(g.total_bounds[0] for g in frames)
             miny = min(g.total_bounds[1] for g in frames)
             maxx = max(g.total_bounds[2] for g in frames)
             maxy = max(g.total_bounds[3] for g in frames)
-            pad = max(maxx - minx, maxy - miny, 50) * 0.06
-            ax.set_xlim(minx - pad, maxx + pad)
-            ax.set_ylim(miny - pad, maxy + pad)
-            _scale_bar(ax, max(maxx - minx, maxy - miny))
+            pad = max(maxx - minx, maxy - miny, 50 * factor) * 0.06
+            limits = (minx - pad, miny - pad, maxx + pad, maxy + pad)
+            if basemap is not None:
+                try:
+                    bg = basemap(limits)
+                    ax.imshow(bg.image, extent=bg.extent, interpolation="bilinear", zorder=0, alpha=0.75)
+                    background_note = bg.attribution
+                except Exception:  # noqa: BLE001  (lo sfondo è facoltativo: la tavola esce comunque)
+                    background_note = "Sfondo cartografico non disponibile"
+            ax.set_xlim(limits[0], limits[2])
+            ax.set_ylim(limits[1], limits[3])
+            _scale_bar(ax, max(maxx - minx, maxy - miny) / factor, factor)
+            if background_note:
+                ax.text(0.995, 0.005, background_note, transform=ax.transAxes, ha="right", va="bottom", fontsize=6.5, zorder=8,
+                        bbox={"boxstyle": "square,pad=0.2", "fc": "white", "ec": "none", "alpha": 0.8})
         else:
             ax.text(0.5, 0.5, "Progetto vuoto", transform=ax.transAxes, ha="center")
         ax.set_xlabel("")
@@ -352,7 +372,7 @@ def export_pdf(layers, project: Project, bom: list[dict], budget_summary: dict, 
             ("Progetto", project.name),
             ("Comune", project.municipality or "—"),
             ("Data", date.today().strftime("%d/%m/%Y")),
-            ("Riferimento", f"WGS84 / UTM (EPSG:{epsg})"),
+            ("Riferimento", "WGS84 / Web Mercator (EPSG:3857)"),
             ("Classe OLT", f"{rules['olt_class']} · {_num(rules['budget_db'])} dB"),
             ("Edifici entro budget", str(budget_summary.get("ok", 0))),
             ("Fuori budget", str(budget_summary.get("fuori_budget", 0))),

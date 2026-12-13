@@ -11,6 +11,13 @@ class Settings(BaseSettings):
     access_token_minutes: int = 60 * 12
     cors_origins: list[str] = ["http://localhost:5173"]
     max_upload_mb: int = 50
+    # Sfondo delle tavole PDF: tessere XYZ in Web Mercator.
+    basemap_tiles: str = ""  # vuoto: OpenStreetMap
+    basemap_attribution: str = "© OpenStreetMap contributors"
+    ortho_tiles_url: str = ""
+    ortho_attribution: str = ""
+    tile_cache_dir: str = "/tmp/ftth-tiles"
+    tile_timeout_s: float = 8
 
 
 @lru_cache

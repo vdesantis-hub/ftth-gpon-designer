@@ -124,6 +124,14 @@ Dalla sezione **Esporta progetto** della barra laterale (o `GET /api/projects/{i
 | KML | Google Earth | un file con una cartella per livello |
 | GeoJSON | web e scambio dati | archivio zip, un file per livello |
 
+**Sfondo della tavola PDF**: mappa OpenStreetMap (predefinito), ortofoto oppure nessuno, dal menu sotto i
+pulsanti. Il server scarica le tessere e le tiene in cache (volume `tiles`), quindi deve poter raggiungere
+`tile.openstreetmap.org`; se non ci riesce la tavola esce comunque, senza sfondo e con una nota. L'ortofoto compare
+tra le scelte quando nel `.env` è impostato `VITE_ORTHO_TILES` (lo stesso indirizzo usato dalla mappa web, ad
+esempio un servizio WMTS/XYZ regionale). Per un uso intenso delle tessere OSM conviene un fornitore dedicato:
+basta impostare `BASEMAP_TILES` sul backend. La planimetria del PDF è in Web Mercator; la scala grafica tiene
+conto della latitudine.
+
 Campi principali: gli edifici portano indirizzo, UI, PTE, distanza dal PTE, esito del budget, perdita e riserva in
 dB; i nodi codice, tipo e splitter; le tratte posa, lunghezza, profondità e tubi; i cavi codice, fibre totali e
 usate, tipo e lunghezza.

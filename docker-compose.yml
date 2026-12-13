@@ -19,6 +19,12 @@ services:
     environment:
       DATABASE_URL: postgresql+psycopg://ftth:${DB_PASSWORD}@db:5432/ftth
       SECRET_KEY: ${SECRET_KEY:?Imposta SECRET_KEY nel file .env}
+      BASEMAP_TILES: ${BASEMAP_TILES:-}
+      ORTHO_TILES_URL: ${VITE_ORTHO_TILES:-}
+      ORTHO_ATTRIBUTION: ${VITE_ORTHO_ATTRIBUTION:-}
+      TILE_CACHE_DIR: /cache/tessere
+    volumes:
+      - tiles:/cache
     depends_on:
       db:
         condition: service_healthy
@@ -67,5 +73,6 @@ services:
 
 volumes:
   dbdata:
+  tiles:
   caddy_data:
   caddy_config:
