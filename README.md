@@ -13,21 +13,23 @@ materiali calcolati dal disegno. Architettura e piano a fasi:
 | Database | PostgreSQL 16 + PostGIS 3.4 |
 | Import GIS | pyogrio / GDAL (GeoJSON, GeoPackage, KML, shapefile in .zip) |
 
-## Avvio rapido con Docker
+## Installazione
+
+Per il server aziendale Ubuntu (HTTPS con Caddy e backup notturno del database) segui
+[docs/installazione-ubuntu.md](docs/installazione-ubuntu.md). In breve:
 
 ```bash
-cp .env.example .env          # imposta SECRET_KEY con una stringa lunga e casuale
+cp .env.example .env          # imposta SECRET_KEY, DB_PASSWORD e SITE_ADDRESS
 docker compose up -d --build
-docker compose exec backend python -m app.cli create-admin --email tu@esempio.it --name "Nome Cognome"
+docker compose exec backend python -m app.cli create-admin --email tu@azienda.it --name "Nome Cognome"
 ```
 
-Poi apri <http://localhost:8080> e accedi con l'utente appena creato. Gli altri utenti li crea un amministratore
-con `POST /api/users`; la documentazione interattiva dell'API è su <http://localhost:8080/api/docs>.
+Poi apri `https://<SITE_ADDRESS>`. Gli altri utenti li crea un amministratore con `POST /api/users`; la
+documentazione interattiva dell'API è su `https://<SITE_ADDRESS>/api/docs`.
 
 ## Sviluppo
 
-Serve PostgreSQL con PostGIS in locale (oppure solo il servizio `db` del compose: `docker compose up -d db` e
-aggiungi `ports: ["5432:5432"]`).
+Serve PostgreSQL con PostGIS in locale (oppure un container `postgis/postgis:16-3.4` con la porta 5432 esposta).
 
 ```bash
 # Backend

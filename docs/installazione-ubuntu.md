@@ -1,0 +1,121 @@
+# Installazione su server Ubuntu
+
+Guida per installare FTTH GPON Designer su un server aziendale Ubuntu (22.04 o 24.04) con accesso a internet.
+Alla fine l'app risponde in HTTPS all'indirizzo del server e salva un backup del database ogni notte.
+
+## 1. Requisiti
+
+- Ubuntu 22.04 o 24.04, 2 CPU, 4 GB di RAM, 20 GB di disco (più lo spazio per i backup).
+- Un nome DNS interno per il server (es. `ftth.azienda.local`) oppure il suo indirizzo IP.
+- Porte 80 e 443 raggiungibili dai PC dei colleghi.
+
+## 2. Installare Docker
+
+Dalla [guida ufficiale di Docker per Ubuntu](https://docs.docker.com/engine/install/ubuntu/):
+
+```bash
+sudo apt-get update
+sudo apt-get install -y ca-certificates curl git
+sudo install -m 0755 -d /etc/apt/keyrings
+sudo curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+sudo chmod a+r /etc/apt/keyrings/docker.asc
+echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo "$VERSION_CODENAME") stable" \
+  | sudo tee /etc/apt/sources.list.d/docker.list > /dev/null
+sudo apt-get update
+sudo apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+sudo usermod -aG docker $USER   # poi esci e rientra nella sessione SSH
+```
+
+## 3. Scaricare il codice
+
+Il repository è privato: crea su GitHub una
+[deploy key](https://docs.github.com/en/authentication/connecting-to-github-with-ssh/managing-deploy-keys) in sola
+lettura per il server, poi:
+
+```bash
+ssh-keygen -t ed25519 -f ~/.ssh/ftth_deploy -N ""
+cat ~/.ssh/ftth_deploy.pub        # incolla in GitHub > repository > Settings > Deploy keys
+GIT_SSH_COMMAND="ssh -i ~/.ssh/ftth_deploy" git clone git@github.com:vdesantis-hub/ftth-gpon-designer.git /opt/ftth
+cd /opt/ftth
+git config core.sshCommand "ssh -i ~/.ssh/ftth_deploy"
+```
+
+## 4. Configurare
+
+```bash
+cp .env.example .env
+sed -i "s|^SECRET_KEY=.*|SECRET_KEY=$(openssl rand -base64 48 | tr -d '\n')|" .env
+sed -i "s|^DB_PASSWORD=.*|DB_PASSWORD=$(openssl rand -hex 24)|" .env
+nano .env    # imposta SITE_ADDRESS con il nome o l'IP del server
+```
+
+| Variabile | Cosa fa |
+| --- | --- |
+| `SITE_ADDRESS` | Nome o IP con cui i colleghi aprono l'app |
+| `TLS` | `internal`: certificato della CA interna di Caddy, per la rete aziendale. Un'email: certificato Let's Encrypt, solo se il nome è pubblico e le porte 80/443 sono raggiungibili da internet |
+| `BACKUP_DIR` | Cartella dei backup sul server (consigliato un disco o una cartella di rete diversa) |
+| `BACKUP_HOUR`, `BACKUP_KEEP_DAYS` | Ora del backup giornaliero e giorni di conservazione |
+
+## 5. Avviare
+
+```bash
+docker compose up -d --build
+docker compose exec backend python -m app.cli create-admin --email tu@azienda.it --name "Nome Cognome"
+```
+
+Apri `https://<SITE_ADDRESS>` dal browser.
+
+Se il firewall `ufw` è attivo:
+
+```bash
+sudo ufw allow 80/tcp && sudo ufw allow 443/tcp
+```
+
+### Certificato con `TLS=internal`
+
+Il browser avvisa che il certificato non è attendibile finché i PC non si fidano della CA interna di Caddy.
+Il certificato della CA si estrae così e si distribuisce ai PC (per esempio con una policy di dominio):
+
+```bash
+docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt ./ftth-ca.crt
+```
+
+Se l'azienda ha già una propria CA o un certificato per il server, si può usare quello al posto di Caddy interno:
+basta montarlo nel container e cambiare la riga `tls` del `deploy/Caddyfile` in `tls /percorso/cert.pem /percorso/key.pem`.
+
+## 6. Backup e ripristino
+
+Il servizio `backup` salva ogni notte un file `ftth-AAAAMMGG-HHMM.dump` in `BACKUP_DIR` e cancella quelli più
+vecchi di `BACKUP_KEEP_DAYS` giorni. Copia quella cartella anche fuori dal server.
+
+Backup immediato:
+
+```bash
+docker compose exec backup sh -c 'pg_dump -h db -U ftth -d ftth -Fc -f /backups/ftth-manuale-$(date +%Y%m%d-%H%M).dump'
+```
+
+Ripristino (sostituisce i dati attuali):
+
+```bash
+docker compose stop backend
+docker compose exec backup pg_restore -h db -U ftth -d ftth --clean --if-exists /backups/ftth-AAAAMMGG-HHMM.dump
+docker compose start backend
+```
+
+## 7. Aggiornare l'app
+
+```bash
+cd /opt/ftth
+git pull
+docker compose up -d --build
+```
+
+Le migrazioni del database partono da sole all'avvio del backend. Conviene fare un backup immediato prima.
+
+## 8. Controlli utili
+
+```bash
+docker compose ps                    # stato dei servizi
+docker compose logs -f backend       # log dell'API
+docker compose logs backup           # esito dei backup
+```

@@ -1,0 +1,12 @@
+# Proxy HTTPS davanti all'app.
+# SITE_ADDRESS: nome del server (es. ftth.azienda.it) o il suo IP.
+# TLS: "internal" usa un certificato della CA interna di Caddy (va bene in rete aziendale);
+#      un indirizzo email attiva Let's Encrypt, se il nome è pubblico e le porte 80/443 sono raggiungibili da internet.
+{$SITE_ADDRESS:localhost} {
+	tls {$TLS:internal}
+	encode gzip
+	request_body {
+		max_size 60MB
+	}
+	reverse_proxy frontend:80
+}
