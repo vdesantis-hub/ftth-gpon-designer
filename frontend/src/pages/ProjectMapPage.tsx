@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import type { Feature, LineString } from 'geojson'
 import { api, type FeatureCollection, type ImportResult, type Project } from '../api'
+import { ChecksPanel, RulesDialog } from '../components/DesignPanels'
 import { AssignBuildings, BuildingPanel, CablePanel, SplittersSection } from '../components/FiberPanels'
 import Header from '../components/Header'
 import ImportDialog from '../components/ImportDialog'
@@ -9,7 +10,7 @@ import NetworkMap from '../components/NetworkMap'
 import { NodePanel, RoutePanel } from '../components/SelectionPanel'
 import SummaryPanel from '../components/SummaryPanel'
 import Toolbar from '../components/Toolbar'
-import type { Cables, Coordinate, Network, NetworkSummary, NodeKind, OltPorts, OpticalPath, Selection, SplitterInfo, Tool } from '../network'
+import type { BudgetReport, Cables, Checks, Coordinate, Issue, Network, NetworkSummary, NodeKind, OltPorts, OpticalPath, Selection, SplitterInfo, Tool } from '../network'
 
 export default function ProjectMapPage() {
   const projectId = Number(useParams().id)
@@ -22,6 +23,11 @@ export default function ProjectMapPage() {
   const [splitters, setSplitters] = useState<SplitterInfo[]>([])
   const [oltPorts, setOltPorts] = useState<OltPorts[]>([])
   const [opticalPath, setOpticalPath] = useState<OpticalPath | null>(null)
+  const [budget, setBudget] = useState<BudgetReport | null>(null)
+  const [checks, setChecks] = useState<Checks | null>(null)
+  const [rulesOpen, setRulesOpen] = useState(false)
+  const [rulesKey, setRulesKey] = useState(0)
+  const [focus, setFocus] = useState<{ coordinates: Coordinate; key: number } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [importOpen, setImportOpen] = useState(false)
   const [lastImport, setLastImport] = useState<ImportResult | null>(null)
@@ -70,6 +76,41 @@ export default function ProjectMapPage() {
 
   const reloadNetwork = () => setNetworkKey((k) => k + 1)
 
+  useEffect(() => {
+    let cancelled = false
+    Promise.all([api.budget(projectId), api.checks(projectId)])
+      .then(([b, c]) => {
+        if (cancelled) return
+        setBudget(b)
+        setChecks(c)
+      })
+      .catch((err: Error) => !cancelled && setError(err.message))
+    return () => {
+      cancelled = true
+    }
+  }, [projectId, networkKey, buildingsKey, rulesKey])
+
+  // Edifici colorati per esito del budget ottico.
+  const coloredBuildings = useMemo<FeatureCollection | null>(() => {
+    if (!buildings) return null
+    const status = new Map(budget?.rows.map((r) => [r.building_id, r.pte_code ? r.status : 'non assegnato']) ?? [])
+    return {
+      ...buildings,
+      features: buildings.features.map((f) => ({
+        ...f,
+        properties: { ...f.properties, status: status.get(f.properties?.id) ?? 'non assegnato' },
+      })),
+    }
+  }, [buildings, budget])
+
+  function focusIssue(issue: Issue) {
+    if (issue.target) {
+      setTool({ type: 'select' })
+      setSelection(issue.target)
+    }
+    if (issue.coordinates) setFocus({ coordinates: issue.coordinates, key: Date.now() })
+  }
+
   const selectedBuildingId = selection?.type === 'building' ? selection.id : null
   useEffect(() => {
     if (selectedBuildingId === null) return
@@ -82,7 +123,7 @@ export default function ProjectMapPage() {
       cancelled = true
       setOpticalPath(null)
     }
-  }, [projectId, selectedBuildingId, networkKey, buildingsKey])
+  }, [projectId, selectedBuildingId, networkKey, buildingsKey, rulesKey])
 
   // Linee tratteggiate edificio → PTE assegnato.
   const drops = useMemo<FeatureCollection | null>(() => {
@@ -264,12 +305,30 @@ export default function ProjectMapPage() {
                 }}
               />
 
+              <ChecksPanel checks={checks} onFocus={focusIssue} />
+              {budget && (
+                <p className="small budget-legend">
+                  <span style={{ color: '#2f9e44' }}>● {budget.summary.ok} entro budget</span>{' '}
+                  <span style={{ color: '#e03131' }}>● {budget.summary.fuori_budget} fuori budget</span>{' '}
+                  <span style={{ color: '#f08c00' }}>● {budget.summary.incompleti} incompleti o non assegnati</span>
+                </p>
+              )}
+              <div className="row">
+                <button className="secondary" onClick={() => setRulesOpen(true)}>
+                  Regole di progetto
+                </button>
+                <button className="secondary" onClick={() => act(() => api.downloadBom(projectId))}>
+                  Scarica distinta Excel
+                </button>
+              </div>
+
               <SummaryPanel summary={summary} />
             </>
           )}
         </aside>
         <NetworkMap
-          buildings={buildings}
+          buildings={coloredBuildings}
+          focus={focus}
           footprints={footprints}
           network={network}
           cables={cables}
@@ -280,6 +339,16 @@ export default function ProjectMapPage() {
           {...handlers}
         />
       </div>
+      {rulesOpen && (
+        <RulesDialog
+          projectId={projectId}
+          onClose={() => setRulesOpen(false)}
+          onSaved={() => {
+            setRulesOpen(false)
+            setRulesKey((k) => k + 1)
+          }}
+        />
+      )}
       {importOpen && project && (
         <ImportDialog
           projectId={project.id}

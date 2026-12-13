@@ -433,3 +433,54 @@ ol.path li.step-splice {
 .assign p {
   margin: 6px 0 0;
 }
+
+.budget {
+  margin: 8px 0;
+}
+.budget-status {
+  border-left: 4px solid;
+  padding: 4px 8px;
+  font-weight: 600;
+  font-size: 14px;
+  background: #fff;
+  margin-bottom: 6px;
+}
+.checks ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  font-size: 13px;
+}
+.checks li {
+  padding: 4px 0 4px 10px;
+  border-left: 3px solid;
+  margin-bottom: 4px;
+}
+.checks li button.link {
+  text-align: left;
+  color: #1f2933;
+}
+.checks li.err,
+.checks .err {
+  border-color: #e03131;
+  color: #e03131;
+}
+.checks li.warn,
+.checks .warn {
+  border-color: #f08c00;
+  color: #c2410c;
+}
+.checks h3 span {
+  text-transform: none;
+}
+.budget-legend span {
+  white-space: nowrap;
+}
+.rules-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 12px;
+}
+.dialog {
+  width: 560px;
+}

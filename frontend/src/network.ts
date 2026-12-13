@@ -147,6 +147,7 @@ export interface OpticalPath {
   olt: { node_code: string | null; port: number } | null
   complete: boolean
   problems: string[]
+  budget?: Budget
 }
 
 /** Strumento attivo sulla mappa. */
@@ -165,3 +166,62 @@ export type Selection =
 
 export const formatMeters = (m: number) =>
   m >= 1000 ? `${(m / 1000).toLocaleString('it-IT', { maximumFractionDigits: 2 })} km` : `${Math.round(m).toLocaleString('it-IT')} m`
+
+export interface DesignRules {
+  olt_class: string
+  budget_db: number
+  fiber_db_per_km: number
+  splice_db: number
+  connector_db: number
+  fixed_connectors: number
+  connectors_per_splitter: number
+  margin_db: number
+  max_ratio_per_pon: number
+  max_drop_m: number
+  level1_ratio: number
+  level2_ratio: number
+  cable_fill_warning: number
+}
+
+export type BudgetStatus = 'ok' | 'fuori budget' | 'incompleto'
+
+export interface Budget {
+  fiber_db: number
+  splices_db: number
+  connectors_db: number
+  splitters_db: number
+  margin_db: number
+  connectors: number
+  total_db: number
+  budget_db: number
+  reserve_db: number
+  status: BudgetStatus
+}
+
+export interface BudgetReport {
+  summary: { ok: number; fuori_budget: number; incompleti: number }
+  rows: ({ building_id: number; address: string | null; units: number; pte_code: string | null } & Budget)[]
+}
+
+export interface Issue {
+  severity: 'errore' | 'avviso'
+  code: string
+  message: string
+  target: { type: 'node' | 'route' | 'cable' | 'building'; id: number } | null
+  coordinates: Coordinate | null
+}
+
+export interface Checks {
+  errors: number
+  warnings: number
+  issues: Issue[]
+}
+
+export const BUDGET_COLORS: Record<BudgetStatus | 'non assegnato', string> = {
+  ok: '#2f9e44',
+  'fuori budget': '#e03131',
+  incompleto: '#f08c00',
+  'non assegnato': '#adb5bd',
+}
+
+export const formatDb = (v: number) => `${v.toLocaleString('it-IT', { maximumFractionDigits: 2 })} dB`

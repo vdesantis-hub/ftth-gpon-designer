@@ -8,7 +8,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.models import Building, Cable, CableRoute, Link, LinkFiber, Node, Route, Splitter, User
+from app.models import Building, Cable, CableRoute, Link, LinkFiber, Node, Project, Route, Splitter, User
 from app.routers.projects import get_project_or_404
 from app.schemas import (
     AssignBuildingsIn,
@@ -21,6 +21,7 @@ from app.schemas import (
     SplitterOut,
 )
 from app.security import get_current_user
+from app.services.design import compute_budget, project_rules
 from app.services.fiber import (
     SPLITTER_LOSS_DB,
     NetworkError,
@@ -226,8 +227,10 @@ def create_splitter(
     if node.kind in ("pozzetto", "palo"):
         raise HTTPException(status_code=422, detail="Gli splitter vanno in POP, armadi, muffole o PTE")
     level = data.level or (1 if node.kind in ("armadio", "pop") else 2)
+    rules = project_rules(db.get(Project, project_id))
+    ratio = data.ratio or (rules.level1_ratio if level == 1 else rules.level2_ratio)
     splitter = Splitter(
-        node_id=node_id, ratio=data.ratio, level=level, loss_db=data.loss_db if data.loss_db is not None else SPLITTER_LOSS_DB[data.ratio]
+        node_id=node_id, ratio=ratio, level=level, loss_db=data.loss_db if data.loss_db is not None else SPLITTER_LOSS_DB[ratio]
     )
     db.add(splitter)
     db.commit()
@@ -441,17 +444,25 @@ def building_optical_path(
     building = db.get(Building, building_id)
     if building is None or building.project_id != project_id:
         raise HTTPException(status_code=404, detail="Edificio non trovato")
-    return _building_path(db, building, node_codes(db, project_id))
+    path = _building_path(db, building, node_codes(db, project_id))
+    path["budget"] = compute_budget(path, project_rules(db.get(Project, project_id)))
+    return path
 
 
 @router.get("/optical-paths")
 def optical_paths(project_id: int, _: User = Depends(get_current_user), db: Session = Depends(get_db)) -> list[dict]:
     """Percorso ottico sintetico di tutti gli edifici (senza i singoli passi)."""
-    get_project_or_404(project_id, db)
+    return [{k: v for k, v in p.items() if k != "steps"} for p in all_building_paths(db, project_id)]
+
+
+def all_building_paths(db: Session, project_id: int) -> list[dict]:
+    """Percorso ottico e budget di tutti gli edifici del progetto."""
+    project = get_project_or_404(project_id, db)
+    rules = project_rules(project)
     codes = node_codes(db, project_id)
-    rows = []
+    paths = []
     for b in db.scalars(select(Building).where(Building.project_id == project_id).order_by(Building.id)):
         path = _building_path(db, b, codes)
-        path.pop("steps")
-        rows.append(path)
-    return rows
+        path["budget"] = compute_budget(path, rules)
+        paths.append(path)
+    return paths

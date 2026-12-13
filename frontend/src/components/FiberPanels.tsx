@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { BudgetTable } from './DesignPanels'
 import {
   formatMeters,
   type CableFeature,
@@ -247,6 +248,7 @@ export function BuildingPanel({ path }: { path: OpticalPath | null }) {
           ))}
         </ol>
       )}
+      {path.budget && path.steps.length > 0 && <BudgetTable budget={path.budget} />}
       {path.steps.length > 0 && (
         <table className="compact">
           <tbody>

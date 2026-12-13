@@ -37,7 +37,10 @@ export interface BuildingProperties {
 
 import type { FeatureCollection } from 'geojson'
 import type {
+  BudgetReport,
   CableFeature,
+  Checks,
+  DesignRules,
   Cables,
   Coordinate,
   Duct,
@@ -176,4 +179,23 @@ export const api = {
     }),
   opticalPath: (projectId: number, buildingId: number) =>
     request<OpticalPath>(`/projects/${projectId}/buildings/${buildingId}/optical-path`),
+
+  rules: (projectId: number) => request<DesignRules>(`/projects/${projectId}/rules`),
+  saveRules: (projectId: number, rules: DesignRules) =>
+    request<DesignRules>(`/projects/${projectId}/rules`, { method: 'PUT', body: JSON.stringify(rules) }),
+  budget: (projectId: number) => request<BudgetReport>(`/projects/${projectId}/budget`),
+  checks: (projectId: number) => request<Checks>(`/projects/${projectId}/checks`),
+  downloadBom: async (projectId: number) => {
+    const res = await fetch(`/api/projects/${projectId}/bom.xlsx`, {
+      headers: { Authorization: `Bearer ${tokenStore.get() ?? ''}` },
+    })
+    if (!res.ok) throw new ApiError(res.status, `Errore ${res.status} nello scaricamento`)
+    const name = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') ?? '')?.[1] ?? 'distinta.xlsx'
+    const url = URL.createObjectURL(await res.blob())
+    const a = document.createElement('a')
+    a.href = url
+    a.download = name
+    a.click()
+    URL.revokeObjectURL(url)
+  },
 }

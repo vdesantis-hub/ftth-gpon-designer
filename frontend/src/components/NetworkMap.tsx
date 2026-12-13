@@ -4,6 +4,7 @@ import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 import type { FeatureCollection, LineString, Point } from 'geojson'
 import { useEffect, useRef, useState } from 'react'
 import {
+  BUDGET_COLORS,
   LAYING_COLORS,
   LAYING_LABELS,
   NODE_COLORS,
@@ -59,6 +60,7 @@ interface Props {
   cables: Cables | null
   drops: FeatureCollection | null
   bbox: [number, number, number, number] | null
+  focus: { coordinates: Coordinate; key: number } | null
   tool: Tool
   selection: Selection
   onCreateNode: (kind: NodeKind, coordinates: Coordinate) => void
@@ -70,7 +72,7 @@ interface Props {
 }
 
 export default function NetworkMap(props: Props) {
-  const { buildings, footprints, network, cables, drops, bbox, tool, selection } = props
+  const { buildings, footprints, network, cables, drops, bbox, focus, tool, selection } = props
   const container = useRef<HTMLDivElement>(null)
   const map = useRef<maplibregl.Map | null>(null)
   const [ready, setReady] = useState(false)
@@ -190,7 +192,7 @@ export default function NetworkMap(props: Props) {
         id: 'drops',
         type: 'line',
         source: 'drops',
-        paint: { 'line-color': '#e64980', 'line-width': 1, 'line-dasharray': [2, 2], 'line-opacity': 0.8 },
+        paint: { 'line-color': '#868e96', 'line-width': 1, 'line-dasharray': [2, 2], 'line-opacity': 0.8 },
       })
       m.addLayer({
         id: 'cables-selected',
@@ -225,7 +227,7 @@ export default function NetworkMap(props: Props) {
         source: 'buildings',
         paint: {
           'circle-radius': ['interpolate', ['linear'], ['get', 'units'], 0, 2.5, 1, 3.5, 10, 6, 50, 10],
-          'circle-color': ['case', ['==', ['get', 'pte_node_id'], null], '#9aa5b1', '#e64980'],
+          'circle-color': matchExpression(BUDGET_COLORS, 'status', BUDGET_COLORS['non assegnato']),
           'circle-stroke-color': '#ffffff',
           'circle-stroke-width': 1,
         },
@@ -458,6 +460,11 @@ export default function NetworkMap(props: Props) {
       { padding: 60, maxZoom: 18, duration: 0 },
     )
   }, [ready, bbox])
+
+  useEffect(() => {
+    if (!ready || !focus) return
+    map.current!.flyTo({ center: focus.coordinates, zoom: Math.max(map.current!.getZoom(), 17), duration: 600 })
+  }, [ready, focus])
 
   useEffect(() => {
     if (!ready || !ORTHO_TILES) return

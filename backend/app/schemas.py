@@ -179,7 +179,7 @@ SplitterRatio = Literal[2, 4, 8, 16, 32, 64]
 
 
 class SplitterCreate(BaseModel):
-    ratio: SplitterRatio = 8
+    ratio: SplitterRatio | None = None  # se omesso: dalle regole del progetto per il livello
     level: Literal[1, 2] | None = None  # se omesso: 1 negli armadi e nei POP, 2 altrove
     loss_db: float | None = Field(default=None, ge=0, le=40)
 
@@ -220,3 +220,21 @@ class AssignBuildingsOut(BaseModel):
     assigned: int
     unassigned: int
     warnings: list[str]
+
+
+class DesignRules(BaseModel):
+    """Regole di progettazione del progetto. I valori mancanti prendono il predefinito."""
+
+    olt_class: str = Field(default="C++", max_length=16)
+    budget_db: float = Field(default=35.0, gt=0, le=60)
+    fiber_db_per_km: float = Field(default=0.35, ge=0, le=5)
+    splice_db: float = Field(default=0.1, ge=0, le=2)
+    connector_db: float = Field(default=0.5, ge=0, le=2)
+    fixed_connectors: int = Field(default=2, ge=0, le=20)  # ODF in centrale + ONT
+    connectors_per_splitter: int = Field(default=2, ge=0, le=4)  # ingresso + uscita
+    margin_db: float = Field(default=3.0, ge=0, le=20)
+    max_ratio_per_pon: int = Field(default=64, ge=2, le=256)
+    max_drop_m: float = Field(default=200, gt=0, le=5000)
+    level1_ratio: SplitterRatio = 8
+    level2_ratio: SplitterRatio = 8
+    cable_fill_warning: float = Field(default=0.9, gt=0, le=1)

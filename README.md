@@ -4,8 +4,9 @@ Web app interna per progettare reti FTTH GPON su mappa: dal POP/OLT fino al PTE,
 materiali calcolati dal disegno. Architettura e piano a fasi:
 [documento di progetto](https://claude.ai/artifact/9d3x7ThCgRJo8Hguj6QmAt).
 
-**Stato: fase 3 (cavi, splitter e fibre)** — import di civici ed edifici, disegno di nodi e tratte con tubi,
-cavi ottici, splitter, assegnazione automatica delle fibre e percorso ottico di ogni edificio fino alla porta PON.
+**Stato: fase 4 (budget, controlli, distinta)** — import di civici ed edifici, disegno di nodi e tratte con tubi,
+cavi ottici, splitter con fibre assegnate in automatico, percorso ottico e budget di ogni edificio, controlli di
+progetto e distinta materiali in Excel.
 
 | Parte | Tecnologia |
 | --- | --- |
@@ -95,3 +96,17 @@ ortofoto imposta `VITE_ORTHO_TILES` con un servizio di cui hai i diritti d'uso.
   (unità immobiliari ≤ uscite degli splitter del PTE).
 - **Percorso ottico**: clic su un edificio per vedere OLT, porta, cavi, fibre, giunzioni, splitter, lunghezza e
   perdita degli splitter.
+
+## Budget, controlli e distinta
+
+- **Regole di progetto** (pulsante nella barra laterale): classe e budget OLT (predefinito C++ 35 dB), attenuazione
+  della fibra (0,35 dB/km), giunzione (0,1 dB), connettore (0,5 dB), connettori fissi e per splitter, margine
+  (3 dB), rapporto massimo per porta PON, distanza massima edificio-PTE, splitter predefiniti 1:8 + 1:8.
+- **Budget ottico** per edificio: fibra + giunzioni + connettori + splitter + margine, confrontato con il budget.
+  In mappa gli edifici sono verdi (entro budget), rossi (fuori budget), arancioni (percorso incompleto) o grigi
+  (senza PTE).
+- **Controlli**: edifici senza PTE o fuori budget, splitter non alimentati, rapporto per porta PON oltre il massimo,
+  PTE oltre capacità o senza splitter, collegamenti d'utente troppo lunghi, tratte non agganciate, cavi quasi pieni.
+  Un clic porta all'elemento in mappa.
+- **Distinta materiali** in Excel: metri per tipo di posa, tubi, cavi per tipo, nodi, splitter, giunzioni e
+  collegamenti d'utente, più i fogli con il budget di ogni edificio, i controlli e le regole usate.

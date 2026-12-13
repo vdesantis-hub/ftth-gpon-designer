@@ -29,6 +29,7 @@ class Project(Base):
     municipality: Mapped[str | None] = mapped_column(String(255))
     status: Mapped[str] = mapped_column(String(32), default="bozza")
     area = mapped_column(Geometry("MULTIPOLYGON", srid=SRID), nullable=True)
+    rules: Mapped[dict] = mapped_column(JSONB, default=dict, server_default="{}")
     created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(server_default=func.now(), onupdate=func.now())
