@@ -6,6 +6,7 @@ import { ChecksPanel, ExportSection, RulesDialog } from '../components/DesignPan
 import { AssignBuildings, BuildingPanel, CablePanel, SplittersSection } from '../components/FiberPanels'
 import Header from '../components/Header'
 import ImportDialog from '../components/ImportDialog'
+import SpliceDialog from '../components/SpliceDialog'
 import NetworkMap from '../components/NetworkMap'
 import { NodePanel, RoutePanel } from '../components/SelectionPanel'
 import SummaryPanel from '../components/SummaryPanel'
@@ -30,6 +31,7 @@ export default function ProjectMapPage() {
   const [rulesKey, setRulesKey] = useState(0)
   const [focus, setFocus] = useState<{ coordinates: Coordinate; key: number } | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [spliceNode, setSpliceNode] = useState<number | null>(null)
   const [toast, setToast] = useState<{ kind: 'ok' | 'error'; text: string; id: number } | null>(null)
 
   useEffect(() => {
@@ -210,6 +212,16 @@ export default function ProjectMapPage() {
   return (
     <div className="map-page">
       <Header>{project && <strong>{project.name}</strong>}</Header>
+      {spliceNode !== null && (
+        <SpliceDialog
+          projectId={projectId}
+          nodeId={spliceNode}
+          onClose={() => {
+            setSpliceNode(null)
+            reloadNetwork()
+          }}
+        />
+      )}
       {toast && (
         <div key={toast.id} className={`toast ${toast.kind}`} role="status">
           {toast.kind === 'ok' ? '✓ ' : ''}
@@ -267,6 +279,9 @@ export default function ProjectMapPage() {
                     })
                   }
                 >
+                  <button className="secondary splice-open" onClick={() => setSpliceNode(selectedNode.properties.id)}>
+                    Cassette e giunzioni
+                  </button>
                   <SplittersSection
                     nodeId={selectedNode.properties.id}
                     nodeKind={selectedNode.properties.kind}

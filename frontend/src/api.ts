@@ -188,6 +188,21 @@ export const api = {
   downloadBom: (projectId: number) => download(`/api/projects/${projectId}/bom.xlsx`, 'distinta.xlsx'),
   exportProject: (projectId: number, format: ExportFormat, background: PdfBackground = 'mappa') =>
     download(`/api/projects/${projectId}/export/${format}?sfondo=${background}`, `progetto.${format}`),
+  splicePlan: (projectId: number, nodeId: number) => request<SplicePlan>(`/projects/${projectId}/nodes/${nodeId}/splices`),
+  addTray: (projectId: number, nodeId: number, capacity: TrayCapacity) =>
+    request<SplicePlan>(`/projects/${projectId}/nodes/${nodeId}/trays`, { method: 'POST', body: JSON.stringify({ capacity }) }),
+  updateTray: (projectId: number, trayId: number, capacity: TrayCapacity) =>
+    request<SplicePlan>(`/projects/${projectId}/splice-trays/${trayId}`, { method: 'PATCH', body: JSON.stringify({ capacity }) }),
+  deleteTray: (projectId: number, trayId: number) =>
+    request<SplicePlan>(`/projects/${projectId}/splice-trays/${trayId}`, { method: 'DELETE' }),
+  addSplice: (projectId: number, nodeId: number, body: NewSplice) =>
+    request<SplicePlan>(`/projects/${projectId}/nodes/${nodeId}/splices`, { method: 'POST', body: JSON.stringify(body) }),
+  moveSplice: (projectId: number, spliceId: number, body: { tray_id: number | null; position?: number | null; notes?: string | null }) =>
+    request<SplicePlan>(`/projects/${projectId}/splices/${spliceId}`, { method: 'PATCH', body: JSON.stringify(body) }),
+  deleteSplice: (projectId: number, spliceId: number) =>
+    request<SplicePlan>(`/projects/${projectId}/splices/${spliceId}`, { method: 'DELETE' }),
+  downloadSplices: (projectId: number, nodeId: number) =>
+    download(`/api/projects/${projectId}/nodes/${nodeId}/splices.xlsx`, 'giunzioni.xlsx'),
   exportOptions: (projectId: number) => request<{ backgrounds: PdfBackground[] }>(`/projects/${projectId}/export-options`),
 }
 
@@ -204,4 +219,54 @@ async function download(path: string, fallbackName: string) {
   a.download = name
   a.click()
   URL.revokeObjectURL(url)
+}
+
+export type TrayCapacity = 6 | 12 | 24
+
+export interface FiberInfo {
+  fiber: number
+  tube: number
+  color: string
+  hex: string
+  tube_color: string
+  tube_hex: string
+}
+
+export interface SpliceEnd extends FiberInfo {
+  cable_id: number
+  cable_code: string
+  toward: string | null
+}
+
+export interface SpliceInfo {
+  id: number
+  tray_id: number | null
+  tray_number: number | null
+  position: number | null
+  kind: 'auto' | 'manuale'
+  notes: string | null
+  a: SpliceEnd
+  b: SpliceEnd
+}
+
+export interface SplicePlan {
+  node_id: number
+  node_code: string | null
+  trays: { id: number; number: number; capacity: TrayCapacity; used: number }[]
+  splices: SpliceInfo[]
+  cables: {
+    id: number
+    code: string
+    fiber_count: number
+    toward: string | null
+    fibers: (FiberInfo & { status: 'libera' | 'giuntata' | 'splitter' | 'percorso' })[]
+  }[]
+  conflicts: { message: string; splice_id: number }[]
+}
+
+export interface NewSplice {
+  a: { cable_id: number; fiber: number }
+  b: { cable_id: number; fiber: number }
+  tray_id?: number | null
+  notes?: string | null
 }

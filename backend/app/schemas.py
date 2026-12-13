@@ -238,3 +238,33 @@ class DesignRules(BaseModel):
     level1_ratio: SplitterRatio = 8
     level2_ratio: SplitterRatio = 8
     cable_fill_warning: float = Field(default=0.9, gt=0, le=1)
+
+
+# --- cassette e giunzioni ---------------------------------------------------
+
+TrayCapacity = Literal[6, 12, 24]
+
+
+class TrayIn(BaseModel):
+    capacity: TrayCapacity = 12
+
+
+class FiberEnd(BaseModel):
+    cable_id: int
+    fiber: int = Field(ge=1)
+
+
+class SpliceCreate(BaseModel):
+    a: FiberEnd
+    b: FiberEnd
+    tray_id: int | None = None
+    position: int | None = Field(default=None, ge=1)
+    notes: str | None = Field(default=None, max_length=500)
+
+
+class SpliceUpdate(BaseModel):
+    """Sposta la giunzione: tray_id nullo la toglie dalla cassetta; posizione omessa = prima libera."""
+
+    tray_id: int | None = None
+    position: int | None = Field(default=None, ge=1)
+    notes: str | None = Field(default=None, max_length=500)

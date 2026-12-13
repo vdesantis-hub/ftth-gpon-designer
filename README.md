@@ -97,6 +97,21 @@ ortofoto imposta `VITE_ORTHO_TILES` con un servizio di cui hai i diritti d'uso.
 - **Percorso ottico**: clic su un edificio per vedere OLT, porta, cavi, fibre, giunzioni, splitter, lunghezza e
   perdita degli splitter.
 
+## Cassette e giunzioni
+
+Dal pannello di un nodo, pulsante **Cassette e giunzioni**:
+
+- **Cassette** da 6, 12 o 24 giunti, numerate nel nodo; si possono ridimensionare o eliminare (i giunti passano nei
+  posti liberi delle altre cassette).
+- **Giunzioni dei percorsi**: create in automatico quando il percorso di uno splitter passa da un cavo all'altro nel
+  nodo, e sistemate nella prima posizione libera. Spariscono da sole se il percorso cambia.
+- **Giunzioni a mano**: fibra di un cavo con fibra di un altro (o dello stesso) cavo che arriva nel nodo, per esempio
+  fibre passanti o di scorta. Le fibre giuntate a mano non vengono più usate per nuovi percorsi.
+- Fibre e tubetti con il **codice colori europeo** (12 colori, 12 fibre per tubetto): rosso, verde, blu, giallo,
+  bianco, grigio, marrone, viola, turchese, nero, arancione, rosa.
+- **Piano di giunzione** del nodo in Excel; la distinta del progetto ha anche il foglio "Giunzioni" con tutti i nodi
+  e conta le cassette per capienza.
+
 ## Budget, controlli e distinta
 
 - **Regole di progetto** (pulsante nella barra laterale): classe e budget OLT (predefinito C++ 35 dB), attenuazione

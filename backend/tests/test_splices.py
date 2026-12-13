@@ -1,0 +1,141 @@
+import io
+
+from openpyxl import load_workbook
+
+from tests.test_fiber import _cable, _feed, _post, _splitter, net  # noqa: F401  (fixture)
+
+
+def _setup(client, net):  # noqa: F811
+    """POP → pozzetto (giunto) → armadio: due cavi, uno splitter alimentato dall'OLT."""
+    ids = net["ids"]
+    c1 = _cable(client, net, "P", "Z", fibers=24)["properties"]["id"]
+    c2 = _cable(client, net, "Z", "A", fibers=24)["properties"]["id"]
+    s1 = _splitter(client, net, "A")
+    fed = _feed(client, net, s1["id"], {"olt": {"node_id": ids["P"], "port": 1}})
+    return c1, c2, s1, fed
+
+
+def _url(net, path):  # noqa: F811
+    return f"{net['base']}{path}"
+
+
+def test_color_code():
+    from app.services.splices import fiber_info
+
+    assert fiber_info(1)["color"] == "rosso" and fiber_info(1)["tube_color"] == "rosso"
+    assert fiber_info(5)["color"] == "bianco" and fiber_info(12)["color"] == "rosa"
+    f13 = fiber_info(13)
+    assert f13["tube"] == 2 and f13["tube_color"] == "verde" and f13["color"] == "rosso"
+
+
+def test_automatic_splices_fill_trays(client, net):  # noqa: F811
+    h, z = net["h"], net["ids"]["Z"]
+    c1, c2, _, fed = _setup(client, net)
+    assert [f["cable_code"] for f in fed["fibers"]] == ["CV-001", "CV-002"]
+
+    plan = client.get(_url(net, f"/nodes/{z}/splices"), headers=h).json()
+    assert len(plan["splices"]) == 1
+    s = plan["splices"][0]
+    assert s["kind"] == "auto" and s["tray_id"] is None
+    assert {s["a"]["cable_code"], s["b"]["cable_code"]} == {"CV-001", "CV-002"}
+    assert s["a"]["fiber"] == 1 and s["a"]["color"] == "rosso"
+    assert {c["code"] for c in plan["cables"]} == {"CV-001", "CV-002"}
+    cv1 = next(c for c in plan["cables"] if c["code"] == "CV-001")
+    assert cv1["toward"] == "POP-001" and cv1["fibers"][0]["status"] == "giuntata" and cv1["fibers"][1]["status"] == "libera"
+
+    plan = _post(client, h, _url(net, f"/nodes/{z}/trays"), {"capacity": 12})
+    assert plan["trays"] == [{"id": plan["trays"][0]["id"], "number": 1, "capacity": 12, "used": 1}]
+    assert plan["splices"][0]["tray_number"] == 1 and plan["splices"][0]["position"] == 1
+    assert client.post(_url(net, f"/nodes/{z}/trays"), json={"capacity": 10}, headers=h).status_code == 422
+
+    # Nell'armadio la fibra termina sullo splitter: nessuna giunzione, stato "splitter".
+    a_plan = client.get(_url(net, f"/nodes/{net['ids']['A']}/splices"), headers=h).json()
+    assert a_plan["splices"] == []
+    assert next(c for c in a_plan["cables"] if c["code"] == "CV-002")["fibers"][0]["status"] == "splitter"
+
+
+def test_manual_splices(client, net):  # noqa: F811
+    h, ids = net["h"], net["ids"]
+    z = ids["Z"]
+    c1, c2, _, _ = _setup(client, net)
+    other = _cable(client, net, "A", "T1", fibers=12)["properties"]["id"]
+    _post(client, h, _url(net, f"/nodes/{z}/trays"), {"capacity": 12})
+
+    plan = _post(client, h, _url(net, f"/nodes/{z}/splices"), {"a": {"cable_id": c1, "fiber": 5}, "b": {"cable_id": c2, "fiber": 7}, "notes": "passante"})
+    manual = next(s for s in plan["splices"] if s["kind"] == "manuale")
+    assert manual["tray_number"] == 1 and manual["position"] == 2 and manual["notes"] == "passante"
+    assert manual["a"]["color"] == "bianco"
+
+    def bad(a, b, code=409):
+        r = client.post(_url(net, f"/nodes/{z}/splices"), json={"a": a, "b": b}, headers=h)
+        assert r.status_code == code, r.text
+        return r.json()["detail"]
+
+    assert "già giuntata" in bad({"cable_id": c1, "fiber": 5}, {"cable_id": c2, "fiber": 9})
+    assert "già giuntata" in bad({"cable_id": c1, "fiber": 1}, {"cable_id": c2, "fiber": 9})
+    assert "non esiste" in bad({"cable_id": c1, "fiber": 30}, {"cable_id": c2, "fiber": 9})
+    assert "non arriva" in bad({"cable_id": other, "fiber": 1}, {"cable_id": c2, "fiber": 9})
+    assert "se stessa" in bad({"cable_id": c1, "fiber": 3}, {"cable_id": c1, "fiber": 3})
+
+    # Spostamento in una nuova cassetta da 6, posizione 3.
+    plan = _post(client, h, _url(net, f"/nodes/{z}/trays"), {"capacity": 6})
+    tray2 = plan["trays"][1]["id"]
+    r = client.patch(_url(net, f"/splices/{manual['id']}"), json={"tray_id": tray2, "position": 3}, headers=h)
+    assert r.status_code == 200
+    moved = next(s for s in r.json()["splices"] if s["id"] == manual["id"])
+    assert moved["tray_number"] == 2 and moved["position"] == 3
+    assert client.patch(_url(net, f"/splices/{manual['id']}"), json={"tray_id": tray2, "position": 7}, headers=h).status_code == 422
+    auto = next(s for s in r.json()["splices"] if s["kind"] == "auto")
+    assert client.patch(_url(net, f"/splices/{auto['id']}"), json={"tray_id": tray2, "position": 3}, headers=h).status_code == 409
+
+    # Le giunzioni dei percorsi non si cancellano a mano; quelle manuali sì.
+    assert client.delete(_url(net, f"/splices/{auto['id']}"), headers=h).status_code == 409
+    plan = client.delete(_url(net, f"/splices/{manual['id']}"), headers=h).json()
+    assert [s["kind"] for s in plan["splices"]] == ["auto"]
+
+    # Eliminando la prima cassetta le sue giunzioni passano nei posti liberi delle altre; la seconda diventa la numero 1.
+    tray1 = plan["trays"][0]["id"]
+    plan = client.delete(_url(net, f"/splice-trays/{tray1}"), headers=h).json()
+    assert [t["number"] for t in plan["trays"]] == [1] and plan["trays"][0]["capacity"] == 6
+    assert plan["splices"][0]["tray_id"] == plan["trays"][0]["id"]
+    plan = client.delete(_url(net, f"/splice-trays/{plan['trays'][0]['id']}"), headers=h).json()
+    assert plan["trays"] == [] and plan["splices"][0]["tray_id"] is None
+
+
+def test_manual_fibers_are_reserved_and_auto_follow_links(client, net):  # noqa: F811
+    h, ids = net["h"], net["ids"]
+    z = ids["Z"]
+    c1, c2, s1, _ = _setup(client, net)
+    _post(client, h, _url(net, f"/nodes/{z}/splices"), {"a": {"cable_id": c1, "fiber": 2}, "b": {"cable_id": c2, "fiber": 2}})
+    s2 = _splitter(client, net, "A")
+    fed = _feed(client, net, s2["id"], {"olt": {"node_id": ids["P"], "port": 2}})
+    assert [f["fiber"] for f in fed["fibers"]] == [3, 3]  # la 2 è impegnata dalla giunzione manuale
+    plan = client.get(_url(net, f"/nodes/{z}/splices"), headers=h).json()
+    assert sorted((s["kind"], s["a"]["fiber"]) for s in plan["splices"]) == [("auto", 1), ("auto", 3), ("manuale", 2)]
+
+    # Scollegando lo splitter sparisce la sua giunzione automatica.
+    assert client.delete(_url(net, f"/splitters/{s2['id']}/input"), headers=h).status_code == 204
+    plan = client.get(_url(net, f"/nodes/{z}/splices"), headers=h).json()
+    assert sorted((s["kind"], s["a"]["fiber"]) for s in plan["splices"]) == [("auto", 1), ("manuale", 2)]
+
+    # Il cavo resta non eliminabile finché una sua fibra è in un percorso ottico.
+    r = client.delete(_url(net, f"/cables/{c1}"), headers=h)
+    assert r.status_code == 409  # la fibra 1 è ancora in un percorso
+
+
+def test_capacity_and_excel(client, net):  # noqa: F811
+    h, z = net["h"], net["ids"]["Z"]
+    c1, c2, _, _ = _setup(client, net)
+    plan = _post(client, h, _url(net, f"/nodes/{z}/trays"), {"capacity": 6})
+    tray = plan["trays"][0]["id"]
+    auto = plan["splices"][0]["id"]
+    client.patch(_url(net, f"/splices/{auto}"), json={"tray_id": tray, "position": 6}, headers=h)
+    assert client.patch(_url(net, f"/splice-trays/{tray}"), json={"capacity": 6}, headers=h).status_code == 200
+    plan = client.patch(_url(net, f"/splice-trays/{tray}"), json={"capacity": 24}, headers=h).json()
+    assert plan["trays"][0]["capacity"] == 24
+
+    r = client.get(_url(net, f"/nodes/{z}/splices.xlsx"), headers=h)
+    assert r.status_code == 200 and 'giunzioni_PZ-001.xlsx' in r.headers["content-disposition"]
+    ws = load_workbook(io.BytesIO(r.content)).active
+    assert ws["A4"].value == "Cassetta"
+    assert ws["A5"].value == 1 and ws["B5"].value == 6 and ws["F5"].value == "F1 rosso"

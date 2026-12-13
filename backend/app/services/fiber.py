@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.models import Cable, CableRoute, Link, LinkFiber, Node, Route, Splitter
+from app.models import Cable, CableRoute, Link, LinkFiber, Node, Route, Splice, Splitter
 
 # Perdita di inserzione tipica (massima) degli splitter PLC, in dB.
 SPLITTER_LOSS_DB = {2: 3.7, 4: 7.3, 8: 10.5, 16: 13.7, 32: 17.1, 64: 20.5}
@@ -83,8 +83,20 @@ def cable_length(db: Session, cable: Cable) -> float:
     return float(total) + cable.slack_m
 
 
-def used_fibers(db: Session, cable_id: int) -> set[int]:
+def link_fibers(db: Session, cable_id: int) -> set[int]:
+    """Fibre del cavo usate dai percorsi ottici verso gli splitter."""
     return set(db.scalars(select(LinkFiber.fiber).where(LinkFiber.cable_id == cable_id)))
+
+
+def used_fibers(db: Session, cable_id: int) -> set[int]:
+    """Fibre occupate: percorsi ottici più giunzioni inserite a mano (non disponibili per nuovi percorsi)."""
+    manual = db.execute(
+        select(Splice.cable_a_id, Splice.fiber_a, Splice.cable_b_id, Splice.fiber_b).where(
+            Splice.kind == "manuale", (Splice.cable_a_id == cable_id) | (Splice.cable_b_id == cable_id)
+        )
+    ).all()
+    spliced = {fa for ca, fa, _, _ in manual if ca == cable_id} | {fb for _, _, cb, fb in manual if cb == cable_id}
+    return link_fibers(db, cable_id) | spliced
 
 
 def cable_path(db: Session, project_id: int, start_node: int, end_node: int) -> list[tuple[Cable, int, int]]:

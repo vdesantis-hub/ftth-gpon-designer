@@ -13,9 +13,11 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.models import Building, Cable, Duct, Link, LinkFiber, Node, Route, Splitter, User
+from app.models import Building, Cable, Duct, Link, LinkFiber, Node, Route, Splice, SpliceTray, Splitter, User
 from app.routers.fiber import all_building_paths
 from app.routers.projects import get_project_or_404
+from app.routers.splices import HEADERS as SPLICE_HEADERS
+from app.routers.splices import node_splice_plan, splice_plan_rows
 from app.schemas import DesignRules
 from app.security import get_current_user
 from app.services.design import project_rules
@@ -222,6 +224,18 @@ def bill_of_materials(db: Session, project_id: int) -> list[dict]:
         select(func.count()).select_from(LinkFiber).join(Link, Link.id == LinkFiber.link_id).where(Link.project_id == project_id, LinkFiber.seq > 0)
     )
     add("Giunzioni", "Giunzioni a fusione sul percorso", splices, "pz")
+    manual = db.scalar(
+        select(func.count(Splice.id)).join(Node, Node.id == Splice.node_id).where(Node.project_id == project_id, Splice.kind == "manuale")
+    )
+    add("Giunzioni", "Giunzioni a fusione inserite a mano", manual, "pz")
+    for capacity, count in db.execute(
+        select(SpliceTray.capacity, func.count(SpliceTray.id))
+        .join(Node, Node.id == SpliceTray.node_id)
+        .where(Node.project_id == project_id)
+        .group_by(SpliceTray.capacity)
+        .order_by(SpliceTray.capacity)
+    ):
+        add("Giunzioni", f"Cassetta di giunzione da {capacity}", count, "pz")
 
     drops = db.execute(
         select(func.count(Building.id), func.sum(Building.drop_length_m), func.sum(Building.units)).where(
@@ -255,6 +269,18 @@ def _sheet(wb: Workbook, title: str, headers: list[str], rows: list[list], first
     return ws
 
 
+def _splice_rows(db: Session, project_id: int) -> list[list]:
+    """Piano di giunzione di tutti i nodi con cassette o giunzioni (anche quelle dei percorsi)."""
+    node_ids = set(db.scalars(select(LinkFiber.to_node_id).join(Link, Link.id == LinkFiber.link_id).where(Link.project_id == project_id)))
+    node_ids |= set(db.scalars(select(SpliceTray.node_id).join(Node, Node.id == SpliceTray.node_id).where(Node.project_id == project_id)))
+    node_ids |= set(db.scalars(select(Splice.node_id).join(Node, Node.id == Splice.node_id).where(Node.project_id == project_id)))
+    rows = []
+    for node in sorted((db.get(Node, i) for i in node_ids), key=lambda n: n.code or ""):
+        for r in splice_plan_rows(node_splice_plan(db, node)):
+            rows.append([node.code, *r])
+    return rows
+
+
 @router.get("/bom.xlsx")
 def bom_excel(project_id: int, _: User = Depends(get_current_user), db: Session = Depends(get_db)) -> StreamingResponse:
     project = get_project_or_404(project_id, db)
@@ -278,6 +304,7 @@ def bom_excel(project_id: int, _: User = Depends(get_current_user), db: Session 
     )
     _sheet(wb, "Controlli", ["Gravità", "Controllo", "Descrizione"],
            [[i["severity"], i["code"], i["message"]] for i in run_checks(db, project_id)])
+    _sheet(wb, "Giunzioni", ["Nodo", *SPLICE_HEADERS], _splice_rows(db, project_id))
     rules = project_rules(project).model_dump()
     _sheet(wb, "Regole", ["Regola", "Valore"], [[k, v] for k, v in rules.items()])
 

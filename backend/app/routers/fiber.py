@@ -27,6 +27,7 @@ from app.services.fiber import (
     NetworkError,
     allocate_link_fibers,
     cable_length,
+    link_fibers,
     node_codes,
     pon_ports,
     route_path,
@@ -156,7 +157,7 @@ def update_cable(
 @router.delete("/cables/{cable_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_cable(project_id: int, cable_id: int, _: User = Depends(get_current_user), db: Session = Depends(get_db)) -> None:
     cable = _cable(db, project_id, cable_id)
-    in_use = len(used_fibers(db, cable_id))
+    in_use = len(link_fibers(db, cable_id))
     if in_use:
         raise HTTPException(
             status_code=409,

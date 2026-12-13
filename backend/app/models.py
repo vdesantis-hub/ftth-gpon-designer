@@ -196,3 +196,32 @@ class LinkFiber(Base):
     to_node_id: Mapped[int] = mapped_column(ForeignKey("nodes.id", ondelete="CASCADE"))
 
     link: Mapped[Link] = relationship(back_populates="fibers")
+
+
+class SpliceTray(Base):
+    """Cassetta di giunzione in un nodo (muffola, armadio, PTE, POP)."""
+
+    __tablename__ = "splice_trays"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    node_id: Mapped[int] = mapped_column(ForeignKey("nodes.id", ondelete="CASCADE"), index=True)
+    number: Mapped[int]  # numerazione nella muffola: 1, 2, 3...
+    capacity: Mapped[int]  # 6, 12 o 24 giunti
+
+
+class Splice(Base):
+    """Giunzione tra due fibre in un nodo. kind: "auto" (dai percorsi ottici) o "manuale"."""
+
+    __tablename__ = "splices"
+    __table_args__ = (UniqueConstraint("tray_id", "position", name="uq_splices_tray_position"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    node_id: Mapped[int] = mapped_column(ForeignKey("nodes.id", ondelete="CASCADE"), index=True)
+    tray_id: Mapped[int | None] = mapped_column(ForeignKey("splice_trays.id", ondelete="SET NULL"), index=True)
+    position: Mapped[int | None]
+    cable_a_id: Mapped[int] = mapped_column(ForeignKey("cables.id", ondelete="CASCADE"), index=True)
+    fiber_a: Mapped[int]
+    cable_b_id: Mapped[int] = mapped_column(ForeignKey("cables.id", ondelete="CASCADE"), index=True)
+    fiber_b: Mapped[int]
+    kind: Mapped[str] = mapped_column(String(16), default="manuale")
+    notes: Mapped[str | None] = mapped_column(String(500))
