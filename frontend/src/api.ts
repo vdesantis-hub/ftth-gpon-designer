@@ -185,17 +185,21 @@ export const api = {
     request<DesignRules>(`/projects/${projectId}/rules`, { method: 'PUT', body: JSON.stringify(rules) }),
   budget: (projectId: number) => request<BudgetReport>(`/projects/${projectId}/budget`),
   checks: (projectId: number) => request<Checks>(`/projects/${projectId}/checks`),
-  downloadBom: async (projectId: number) => {
-    const res = await fetch(`/api/projects/${projectId}/bom.xlsx`, {
-      headers: { Authorization: `Bearer ${tokenStore.get() ?? ''}` },
-    })
-    if (!res.ok) throw new ApiError(res.status, `Errore ${res.status} nello scaricamento`)
-    const name = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') ?? '')?.[1] ?? 'distinta.xlsx'
-    const url = URL.createObjectURL(await res.blob())
-    const a = document.createElement('a')
-    a.href = url
-    a.download = name
-    a.click()
-    URL.revokeObjectURL(url)
-  },
+  downloadBom: (projectId: number) => download(`/api/projects/${projectId}/bom.xlsx`, 'distinta.xlsx'),
+  exportProject: (projectId: number, format: ExportFormat) =>
+    download(`/api/projects/${projectId}/export/${format}`, `progetto.${format}`),
+}
+
+export type ExportFormat = 'pdf' | 'dxf' | 'gpkg' | 'shp' | 'kml' | 'geojson'
+
+async function download(path: string, fallbackName: string) {
+  const res = await fetch(path, { headers: { Authorization: `Bearer ${tokenStore.get() ?? ''}` } })
+  if (!res.ok) throw new ApiError(res.status, `Errore ${res.status} nello scaricamento`)
+  const name = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') ?? '')?.[1] ?? fallbackName
+  const url = URL.createObjectURL(await res.blob())
+  const a = document.createElement('a')
+  a.href = url
+  a.download = name
+  a.click()
+  URL.revokeObjectURL(url)
 }

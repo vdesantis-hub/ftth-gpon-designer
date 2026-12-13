@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import type { Feature, LineString } from 'geojson'
 import { api, type FeatureCollection, type ImportResult, type Project } from '../api'
-import { ChecksPanel, RulesDialog } from '../components/DesignPanels'
+import { ChecksPanel, ExportSection, RulesDialog } from '../components/DesignPanels'
 import { AssignBuildings, BuildingPanel, CablePanel, SplittersSection } from '../components/FiberPanels'
 import Header from '../components/Header'
 import ImportDialog from '../components/ImportDialog'
@@ -321,6 +321,7 @@ export default function ProjectMapPage() {
                   Scarica distinta Excel
                 </button>
               </div>
+              <ExportSection onExport={(format) => api.exportProject(projectId, format)} />
 
               <SummaryPanel summary={summary} />
             </>

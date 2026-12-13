@@ -13,3 +13,5 @@ shapely==2.2.0
 pydantic-settings==2.16.4
 email-validator==2.4.0
 openpyxl==3.1.5
+ezdxf==1.4.5
+matplotlib==3.11.2

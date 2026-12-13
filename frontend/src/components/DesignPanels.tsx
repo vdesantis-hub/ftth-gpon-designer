@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { api } from '../api'
+import { api, type ExportFormat } from '../api'
 import { BUDGET_COLORS, formatDb, type Budget, type Checks, type DesignRules, type Issue } from '../network'
 
 export function BudgetTable({ budget }: { budget: Budget }) {
@@ -164,6 +164,46 @@ export function RulesDialog({ projectId, onClose, onSaved }: { projectId: number
           </button>
         </div>
       </form>
+    </div>
+  )
+}
+
+const EXPORTS: { format: ExportFormat; label: string; hint: string }[] = [
+  { format: 'pdf', label: 'Tavola PDF', hint: 'Planimetria A3 con legenda e cartiglio, più la distinta' },
+  { format: 'dxf', label: 'DXF', hint: 'Per AutoCAD: coordinate UTM in metri, un layer per tipo di elemento' },
+  { format: 'gpkg', label: 'GeoPackage', hint: 'Per QGIS: tutti i livelli in un solo file' },
+  { format: 'shp', label: 'Shapefile', hint: 'Archivio zip, un shapefile per livello' },
+  { format: 'kml', label: 'KML', hint: 'Per Google Earth' },
+  { format: 'geojson', label: 'GeoJSON', hint: 'Archivio zip, un file per livello' },
+]
+
+export function ExportSection({ onExport }: { onExport: (format: ExportFormat) => Promise<void> }) {
+  const [busy, setBusy] = useState<ExportFormat | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  async function run(format: ExportFormat) {
+    setBusy(format)
+    setError(null)
+    try {
+      await onExport(format)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Errore')
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  return (
+    <div className="export">
+      <h3>Esporta progetto</h3>
+      <div className="export-grid">
+        {EXPORTS.map((e) => (
+          <button key={e.format} className="secondary" title={e.hint} disabled={busy !== null} onClick={() => run(e.format)}>
+            {busy === e.format ? 'Preparo…' : e.label}
+          </button>
+        ))}
+      </div>
+      {error && <p className="error">{error}</p>}
     </div>
   )
 }

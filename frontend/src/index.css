@@ -484,3 +484,19 @@ ol.path li.step-splice {
 .dialog {
   width: 560px;
 }
+
+.export {
+  margin-top: 12px;
+}
+.export h3 {
+  margin: 0 0 8px;
+}
+.export-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+.export-grid button {
+  padding: 6px 4px;
+  font-size: 13px;
+}

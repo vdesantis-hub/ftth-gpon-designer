@@ -110,3 +110,20 @@ ortofoto imposta `VITE_ORTHO_TILES` con un servizio di cui hai i diritti d'uso.
   Un clic porta all'elemento in mappa.
 - **Distinta materiali** in Excel: metri per tipo di posa, tubi, cavi per tipo, nodi, splitter, giunzioni e
   collegamenti d'utente, più i fogli con il budget di ogni edificio, i controlli e le regole usate.
+
+## Esportazione
+
+Dalla sezione **Esporta progetto** della barra laterale (o `GET /api/projects/{id}/export/{formato}`):
+
+| Formato | Uso | Contenuto |
+|---|---|---|
+| Tavola PDF | stampa, invio | A3 orizzontale: planimetria con legenda, cartiglio, scala e nord; seconda pagina con la distinta |
+| DXF | AutoCAD e altri CAD | coordinate UTM in metri (fuso calcolato dal progetto), layer `FTTH_*` per tratte (per tipo di posa), cavi, nodi, edifici, collegamenti e testi |
+| GeoPackage | QGIS | un file con i livelli `edifici`, `nodi`, `tratte`, `cavi`, `collegamenti` in WGS84 |
+| Shapefile | GIS che non leggono GeoPackage | archivio zip, uno shapefile per livello (UTF-8, campi di massimo 10 caratteri) |
+| KML | Google Earth | un file con una cartella per livello |
+| GeoJSON | web e scambio dati | archivio zip, un file per livello |
+
+Campi principali: gli edifici portano indirizzo, UI, PTE, distanza dal PTE, esito del budget, perdita e riserva in
+dB; i nodi codice, tipo e splitter; le tratte posa, lunghezza, profondità e tubi; i cavi codice, fibre totali e
+usate, tipo e lunghezza.
