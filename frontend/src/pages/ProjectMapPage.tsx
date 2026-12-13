@@ -11,6 +11,7 @@ import { NodePanel, RoutePanel } from '../components/SelectionPanel'
 import SummaryPanel from '../components/SummaryPanel'
 import Toolbar from '../components/Toolbar'
 import type { BudgetReport, Cables, Checks, Coordinate, Issue, Network, NetworkSummary, NodeKind, OltPorts, OpticalPath, Selection, SplitterInfo, Tool } from '../network'
+import { NODE_LABELS } from '../network'
 
 export default function ProjectMapPage() {
   const projectId = Number(useParams().id)
@@ -29,6 +30,13 @@ export default function ProjectMapPage() {
   const [rulesKey, setRulesKey] = useState(0)
   const [focus, setFocus] = useState<{ coordinates: Coordinate; key: number } | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [toast, setToast] = useState<{ kind: 'ok' | 'error'; text: string; id: number } | null>(null)
+
+  useEffect(() => {
+    if (!toast) return
+    const timer = window.setTimeout(() => setToast(null), toast.kind === 'ok' ? 2500 : 6000)
+    return () => window.clearTimeout(timer)
+  }, [toast])
   const [importOpen, setImportOpen] = useState(false)
   const [lastImport, setLastImport] = useState<ImportResult | null>(null)
   const [tool, setTool] = useState<Tool>({ type: 'select' })
@@ -139,12 +147,15 @@ export default function ProjectMapPage() {
     return { type: 'FeatureCollection', features }
   }, [buildings, network])
 
-  async function act(action: () => Promise<unknown>) {
+  async function act(action: () => Promise<unknown>, okMessage?: string) {
     setError(null)
     try {
       await action()
+      if (okMessage) setToast({ kind: 'ok', text: okMessage, id: Date.now() })
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Errore')
+      const message = err instanceof Error ? err.message : 'Errore'
+      setError(message)
+      setToast({ kind: 'error', text: message, id: Date.now() })
     } finally {
       reloadNetwork()
     }
@@ -178,19 +189,19 @@ export default function ProjectMapPage() {
         const node = await api.createNode(projectId, kind, coordinates)
         setSelection({ type: 'node', id: node.properties.id })
         setTool({ type: 'select' })
-      }),
+      }, `${NODE_LABELS[kind]} inserito`),
     onCreateRoute: (coordinates: Coordinate[]) =>
       act(async () => {
         if (!routeLaying) return
         const route = await api.createRoute(projectId, routeLaying, coordinates)
         setSelection({ type: 'route', id: route.properties.id })
-      }),
+      }, 'Tratta inserita'),
     onCreateCable: (startNodeId: number, endNodeId: number) =>
       act(async () => {
         if (tool.type !== 'cable') return
         const cable = await api.createCable(projectId, startNodeId, endNodeId, tool.fiberCount)
         setSelection({ type: 'cable', id: cable.properties.id })
-      }),
+      }, 'Cavo inserito'),
     onMoveNode: (id: number, coordinates: Coordinate) => act(() => api.updateNode(projectId, id, { coordinates })),
     onSelect: setSelection,
     onCancelTool: () => setTool({ type: 'select' }),
@@ -199,6 +210,12 @@ export default function ProjectMapPage() {
   return (
     <div className="map-page">
       <Header>{project && <strong>{project.name}</strong>}</Header>
+      {toast && (
+        <div key={toast.id} className={`toast ${toast.kind}`} role="status">
+          {toast.kind === 'ok' ? '✓ ' : ''}
+          {toast.text}
+        </div>
+      )}
       <div className="map-body">
         <aside className="sidebar">
           {error && <p className="error">{error}</p>}
@@ -242,7 +259,7 @@ export default function ProjectMapPage() {
                       (r) => r.properties.start_node_id === selectedNode.properties.id || r.properties.end_node_id === selectedNode.properties.id,
                     ).length
                   }
-                  onSave={(changes) => act(() => api.updateNode(projectId, selectedNode.properties.id, changes))}
+                  onSave={(changes) => act(() => api.updateNode(projectId, selectedNode.properties.id, changes), 'Modifiche salvate')}
                   onDelete={() =>
                     act(async () => {
                       await api.deleteNode(projectId, selectedNode.properties.id)
@@ -267,7 +284,7 @@ export default function ProjectMapPage() {
                 <CablePanel
                   key={`c${selectedCable.properties.id}-${networkKey}`}
                   cable={selectedCable}
-                  onSave={(changes) => act(() => api.updateCable(projectId, selectedCable.properties.id, changes))}
+                  onSave={(changes) => act(() => api.updateCable(projectId, selectedCable.properties.id, changes), 'Modifiche salvate')}
                   onDelete={() =>
                     act(async () => {
                       await api.deleteCable(projectId, selectedCable.properties.id)
@@ -282,7 +299,7 @@ export default function ProjectMapPage() {
                   key={`r${selectedRoute.properties.id}-${networkKey}`}
                   route={selectedRoute}
                   nodeCode={nodeCode}
-                  onSave={(changes) => act(() => api.updateRoute(projectId, selectedRoute.properties.id, changes))}
+                  onSave={(changes) => act(() => api.updateRoute(projectId, selectedRoute.properties.id, changes), 'Modifiche salvate')}
                   onDelete={() =>
                     act(async () => {
                       await api.deleteRoute(projectId, selectedRoute.properties.id)

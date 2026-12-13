@@ -66,6 +66,7 @@ export function NodePanel({ node, routeCount, onSave, onDelete, children }: Node
         </button>
         <button
           disabled={busy || !dirty}
+          title={dirty ? undefined : 'Nessuna modifica da salvare'}
           onClick={() =>
             run(() =>
               onSave({
