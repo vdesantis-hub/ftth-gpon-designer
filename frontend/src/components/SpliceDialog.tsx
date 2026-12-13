@@ -102,7 +102,7 @@ export default function SpliceDialog({ projectId, nodeId, onClose }: Props) {
     return plan.trays.flatMap((t) =>
       Array.from({ length: t.capacity }, (_, i) => `${t.id}:${i + 1}`)
         .filter((k) => !taken.has(k))
-        .map((k) => ({ value: k, label: `Cassetta ${t.number} · pos. ${k.split(':')[1]}` })),
+        .map((k) => ({ value: k, label: `Cartella ${t.number} · pos. ${k.split(':')[1]}` })),
     )
   }
 
@@ -124,7 +124,7 @@ export default function SpliceDialog({ projectId, nodeId, onClose }: Props) {
           title="Sposta"
           onChange={(e) => moveTo(s, e.target.value)}
         >
-          <option value="">Senza cassetta</option>
+          <option value="">Senza cartella</option>
           {freeSlots(s).map((o) => (
             <option key={o.value} value={o.value}>
               {o.label}
@@ -153,7 +153,7 @@ export default function SpliceDialog({ projectId, nodeId, onClose }: Props) {
           <div className="row">
             {CAPACITIES.map((c) => (
               <button key={c} className="secondary" disabled={busy || !plan} onClick={() => run(() => api.addTray(projectId, nodeId, c))}>
-                + Cassetta da {c}
+                + Cartella da {c}
               </button>
             ))}
             <button className="secondary" disabled={!plan} onClick={() => run(() => api.downloadSplices(projectId, nodeId))}>
@@ -172,14 +172,14 @@ export default function SpliceDialog({ projectId, nodeId, onClose }: Props) {
         {plan && (
           <>
             {plan.trays.length === 0 && (
-              <p className="muted">Nessuna cassetta: aggiungine una, le giunzioni dei percorsi ottici vengono sistemate in automatico.</p>
+              <p className="muted">Nessuna cartella: aggiungine una, le giunzioni dei percorsi ottici vengono sistemate in automatico.</p>
             )}
             {plan.trays.map((t) => {
               const rows = plan.splices.filter((s) => s.tray_id === t.id)
               return (
                 <section key={t.id} className="tray">
                   <div className="tray-head">
-                    <strong>Cassetta {t.number}</strong>
+                    <strong>Cartella {t.number}</strong>
                     <span className={`muted small ${t.used >= t.capacity ? 'full' : ''}`}>
                       {t.used}/{t.capacity} giunti
                     </span>
@@ -198,9 +198,9 @@ export default function SpliceDialog({ projectId, nodeId, onClose }: Props) {
                     <button
                       className="link danger"
                       disabled={busy}
-                      title="Elimina la cassetta"
+                      title="Elimina la cartella"
                       onClick={() =>
-                        window.confirm(`Eliminare la cassetta ${t.number}? Le sue giunzioni restano e passano nei posti liberi.`) &&
+                        window.confirm(`Eliminare la cartella ${t.number}? Le sue giunzioni restano e passano nei posti liberi.`) &&
                         run(() => api.deleteTray(projectId, t.id))
                       }
                     >
@@ -220,7 +220,7 @@ export default function SpliceDialog({ projectId, nodeId, onClose }: Props) {
             {unassigned.length > 0 && (
               <section className="tray unassigned">
                 <div className="tray-head">
-                  <strong>Senza cassetta</strong>
+                  <strong>Senza cartella</strong>
                   <span className="muted small">{unassigned.length} giunti</span>
                 </div>
                 <table className="splices">
@@ -279,10 +279,10 @@ export default function SpliceDialog({ projectId, nodeId, onClose }: Props) {
                   </div>
                   <div className="row">
                     <select value={trayId} onChange={(e) => setTrayId(e.target.value ? Number(e.target.value) : '')}>
-                      <option value="">Prima cassetta libera</option>
+                      <option value="">Prima cartella libera</option>
                       {plan.trays.map((t) => (
                         <option key={t.id} value={t.id} disabled={t.used >= t.capacity}>
-                          Cassetta {t.number} ({t.used}/{t.capacity})
+                          Cartella {t.number} ({t.used}/{t.capacity})
                         </option>
                       ))}
                     </select>

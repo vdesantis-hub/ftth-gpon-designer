@@ -1,4 +1,4 @@
-"""Cassette di giunzione e giunzioni fibra-fibra nei nodi, con il piano di giunzione in Excel."""
+"""Cartelle di giunzione e giunzioni fibra-fibra nei nodi, con il piano di giunzione in Excel."""
 
 import io
 import re
@@ -23,7 +23,7 @@ router = APIRouter(prefix="/api/projects/{project_id}", tags=["splices"])
 def _tray(db: Session, project_id: int, tray_id: int) -> SpliceTray:
     tray = db.get(SpliceTray, tray_id)
     if tray is None or db.get(Node, tray.node_id).project_id != project_id:
-        raise HTTPException(status_code=404, detail="Cassetta non trovata")
+        raise HTTPException(status_code=404, detail="Cartella non trovata")
     return tray
 
 
@@ -35,22 +35,22 @@ def _splice(db: Session, project_id: int, splice_id: int) -> Splice:
 
 
 def _place(db: Session, splice: Splice, tray: SpliceTray | None, position: int | None) -> None:
-    """Assegna cassetta e posizione (prima libera se non indicata)."""
+    """Assegna cartella e posizione (prima libera se non indicata)."""
     if tray is None:
         splice.tray_id = splice.position = None
         return
     if tray.node_id != splice.node_id:
-        raise HTTPException(status_code=422, detail="La cassetta è in un altro nodo")
+        raise HTTPException(status_code=422, detail="La cartella è in un altro nodo")
     if position is None:
         slot = svc.free_slot(db, splice.node_id, tray)
         if slot is None:
-            raise HTTPException(status_code=409, detail=f"La cassetta {tray.number} è piena ({tray.capacity} giunti)")
+            raise HTTPException(status_code=409, detail=f"La cartella {tray.number} è piena ({tray.capacity} giunti)")
         position = slot[1]
     if position > tray.capacity:
-        raise HTTPException(status_code=422, detail=f"La cassetta {tray.number} ha {tray.capacity} posizioni")
+        raise HTTPException(status_code=422, detail=f"La cartella {tray.number} ha {tray.capacity} posizioni")
     other = db.scalar(select(Splice).where(Splice.tray_id == tray.id, Splice.position == position, Splice.id != splice.id))
     if other is not None:
-        raise HTTPException(status_code=409, detail=f"La posizione {position} della cassetta {tray.number} è occupata")
+        raise HTTPException(status_code=409, detail=f"La posizione {position} della cartella {tray.number} è occupata")
     splice.tray_id, splice.position = tray.id, position
 
 
@@ -136,7 +136,7 @@ def update_tray(project_id: int, tray_id: int, data: TrayIn, _: User = Depends(g
     tray = _tray(db, project_id, tray_id)
     highest = db.scalar(select(func.max(Splice.position)).where(Splice.tray_id == tray.id)) or 0
     if data.capacity < highest:
-        raise HTTPException(status_code=409, detail=f"La cassetta {tray.number} usa già la posizione {highest}: sposta prima quei giunti")
+        raise HTTPException(status_code=409, detail=f"La cartella {tray.number} usa già la posizione {highest}: sposta prima quei giunti")
     tray.capacity = data.capacity
     db.flush()
     svc.fill_trays(db, tray.node_id)
@@ -146,7 +146,7 @@ def update_tray(project_id: int, tray_id: int, data: TrayIn, _: User = Depends(g
 
 @router.delete("/splice-trays/{tray_id}")
 def delete_tray(project_id: int, tray_id: int, _: User = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
-    """Elimina la cassetta: le sue giunzioni restano, senza cassetta. Le altre cassette vengono rinumerate."""
+    """Elimina la cartella: le sue giunzioni restano, senza cartella. Le altre cartelle vengono rinumerate."""
     tray = _tray(db, project_id, tray_id)
     node = db.get(Node, tray.node_id)
     for s in db.scalars(select(Splice).where(Splice.tray_id == tray.id)):
@@ -210,7 +210,7 @@ def delete_splice(project_id: int, splice_id: int, _: User = Depends(get_current
 
 # --- piano di giunzione in Excel --------------------------------------------------
 
-HEADERS = ["Cassetta", "Pos.", "Cavo A", "Verso", "Tubetto A", "Fibra A", "Cavo B", "Verso", "Tubetto B", "Fibra B", "Tipo", "Note"]
+HEADERS = ["Cartella", "Pos.", "Cavo A", "Verso", "Tubetto A", "Fibra A", "Cavo B", "Verso", "Tubetto B", "Fibra B", "Tipo", "Note"]
 
 
 def _fill(hex_: str) -> PatternFill:
@@ -233,7 +233,7 @@ def splice_plan_rows(plan: dict) -> list[list]:
 def write_plan_sheet(ws, plan: dict) -> None:
     ws.append([f"Piano di giunzione · {plan['node_code'] or ''}"])
     ws["A1"].font = Font(bold=True, size=13)
-    ws.append([f"{len(plan['trays'])} cassette, {len(plan['splices'])} giunzioni"])
+    ws.append([f"{len(plan['trays'])} cartelle, {len(plan['splices'])} giunzioni"])
     ws.append([])
     ws.append(HEADERS)
     for cell in ws[4]:

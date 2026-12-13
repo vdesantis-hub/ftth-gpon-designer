@@ -280,7 +280,7 @@ export default function ProjectMapPage() {
                   }
                 >
                   <button className="secondary splice-open" onClick={() => setSpliceNode(selectedNode.properties.id)}>
-                    Cassette e giunzioni
+                    Cartelle e giunzioni
                   </button>
                   <SplittersSection
                     nodeId={selectedNode.properties.id}

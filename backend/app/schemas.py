@@ -240,7 +240,7 @@ class DesignRules(BaseModel):
     cable_fill_warning: float = Field(default=0.9, gt=0, le=1)
 
 
-# --- cassette e giunzioni ---------------------------------------------------
+# --- cartelle e giunzioni ---------------------------------------------------
 
 TrayCapacity = Literal[6, 12, 24]
 
@@ -263,7 +263,7 @@ class SpliceCreate(BaseModel):
 
 
 class SpliceUpdate(BaseModel):
-    """Sposta la giunzione: tray_id nullo la toglie dalla cassetta; posizione omessa = prima libera."""
+    """Sposta la giunzione: tray_id nullo la toglie dalla cartella; posizione omessa = prima libera."""
 
     tray_id: int | None = None
     position: int | None = Field(default=None, ge=1)

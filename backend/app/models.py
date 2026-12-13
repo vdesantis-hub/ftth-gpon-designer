@@ -199,7 +199,7 @@ class LinkFiber(Base):
 
 
 class SpliceTray(Base):
-    """Cassetta di giunzione in un nodo (muffola, armadio, PTE, POP)."""
+    """Cartella di giunzione in un nodo (muffola, armadio, PTE, POP)."""
 
     __tablename__ = "splice_trays"
 

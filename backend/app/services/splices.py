@@ -1,4 +1,4 @@
-"""Cassette di giunzione e giunzioni fibra-fibra nei nodi."""
+"""Cartelle di giunzione e giunzioni fibra-fibra nei nodi."""
 
 from __future__ import annotations
 
@@ -97,7 +97,7 @@ def node_splices(db: Session, node_id: int) -> list[Splice]:
 
 
 def free_slot(db: Session, node_id: int, tray: SpliceTray | None = None) -> tuple[int, int] | None:
-    """Prima posizione libera (tray_id, posizione) nella cassetta data o in tutte, in ordine."""
+    """Prima posizione libera (tray_id, posizione) nella cartella data o in tutte, in ordine."""
     taken = defaultdict(set)
     for tray_id, pos in db.execute(select(Splice.tray_id, Splice.position).where(Splice.node_id == node_id, Splice.tray_id.is_not(None))):
         taken[tray_id].add(pos)
@@ -109,7 +109,7 @@ def free_slot(db: Session, node_id: int, tray: SpliceTray | None = None) -> tupl
 
 
 def fill_trays(db: Session, node_id: int) -> None:
-    """Mette nelle posizioni libere delle cassette le giunzioni ancora senza cassetta."""
+    """Mette nelle posizioni libere delle cartelle le giunzioni ancora senza cartella."""
     for s in db.scalars(select(Splice).where(Splice.node_id == node_id, Splice.tray_id.is_(None)).order_by(Splice.id)):
         slot = free_slot(db, node_id)
         if slot is None:

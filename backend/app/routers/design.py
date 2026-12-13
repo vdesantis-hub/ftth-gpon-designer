@@ -235,7 +235,7 @@ def bill_of_materials(db: Session, project_id: int) -> list[dict]:
         .group_by(SpliceTray.capacity)
         .order_by(SpliceTray.capacity)
     ):
-        add("Giunzioni", f"Cassetta di giunzione da {capacity}", count, "pz")
+        add("Giunzioni", f"Cartella di giunzione da {capacity}", count, "pz")
 
     drops = db.execute(
         select(func.count(Building.id), func.sum(Building.drop_length_m), func.sum(Building.units)).where(
@@ -270,7 +270,7 @@ def _sheet(wb: Workbook, title: str, headers: list[str], rows: list[list], first
 
 
 def _splice_rows(db: Session, project_id: int) -> list[list]:
-    """Piano di giunzione di tutti i nodi con cassette o giunzioni (anche quelle dei percorsi)."""
+    """Piano di giunzione di tutti i nodi con cartelle o giunzioni (anche quelle dei percorsi)."""
     node_ids = set(db.scalars(select(LinkFiber.to_node_id).join(Link, Link.id == LinkFiber.link_id).where(Link.project_id == project_id)))
     node_ids |= set(db.scalars(select(SpliceTray.node_id).join(Node, Node.id == SpliceTray.node_id).where(Node.project_id == project_id)))
     node_ids |= set(db.scalars(select(Splice.node_id).join(Node, Node.id == Splice.node_id).where(Node.project_id == project_id)))

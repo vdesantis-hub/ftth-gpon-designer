@@ -77,7 +77,7 @@ def test_manual_splices(client, net):  # noqa: F811
     assert "non arriva" in bad({"cable_id": other, "fiber": 1}, {"cable_id": c2, "fiber": 9})
     assert "se stessa" in bad({"cable_id": c1, "fiber": 3}, {"cable_id": c1, "fiber": 3})
 
-    # Spostamento in una nuova cassetta da 6, posizione 3.
+    # Spostamento in una nuova cartella da 6, posizione 3.
     plan = _post(client, h, _url(net, f"/nodes/{z}/trays"), {"capacity": 6})
     tray2 = plan["trays"][1]["id"]
     r = client.patch(_url(net, f"/splices/{manual['id']}"), json={"tray_id": tray2, "position": 3}, headers=h)
@@ -93,7 +93,7 @@ def test_manual_splices(client, net):  # noqa: F811
     plan = client.delete(_url(net, f"/splices/{manual['id']}"), headers=h).json()
     assert [s["kind"] for s in plan["splices"]] == ["auto"]
 
-    # Eliminando la prima cassetta le sue giunzioni passano nei posti liberi delle altre; la seconda diventa la numero 1.
+    # Eliminando la prima cartella le sue giunzioni passano nei posti liberi delle altre; la seconda diventa la numero 1.
     tray1 = plan["trays"][0]["id"]
     plan = client.delete(_url(net, f"/splice-trays/{tray1}"), headers=h).json()
     assert [t["number"] for t in plan["trays"]] == [1] and plan["trays"][0]["capacity"] == 6
@@ -137,5 +137,5 @@ def test_capacity_and_excel(client, net):  # noqa: F811
     r = client.get(_url(net, f"/nodes/{z}/splices.xlsx"), headers=h)
     assert r.status_code == 200 and 'giunzioni_PZ-001.xlsx' in r.headers["content-disposition"]
     ws = load_workbook(io.BytesIO(r.content)).active
-    assert ws["A4"].value == "Cassetta"
+    assert ws["A4"].value == "Cartella"
     assert ws["A5"].value == 1 and ws["B5"].value == 6 and ws["F5"].value == "F1 rosso"
