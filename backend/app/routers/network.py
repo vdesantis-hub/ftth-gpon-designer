@@ -1,0 +1,284 @@
+"""Rete civile: nodi (POP, armadi, muffole, PTE, pozzetti, pali) e tratte con tubi."""
+
+import json
+from typing import get_args
+
+from fastapi import APIRouter, Depends, HTTPException, status
+from geoalchemy2.shape import from_shape
+from shapely.geometry import LineString, Point
+from sqlalchemy import func, select, update
+from sqlalchemy.orm import Session, selectinload
+
+from app.db import get_db
+from app.models import SRID, Duct, Node, Route, User
+from app.routers.projects import get_project_or_404
+from app.schemas import (
+    DuctOut,
+    DuctSummary,
+    FeatureCollection,
+    LayingSummary,
+    LayingType,
+    NetworkOut,
+    NetworkSummary,
+    NodeCreate,
+    NodeKind,
+    NodeUpdate,
+    RouteCreate,
+    RouteUpdate,
+)
+from app.security import get_current_user
+
+router = APIRouter(prefix="/api/projects/{project_id}", tags=["network"])
+
+# Distanza entro cui l'estremo di una tratta si aggancia a un nodo esistente.
+SNAP_TOLERANCE_M = 3.0
+
+CODE_PREFIX = {"pop": "POP", "armadio": "ARM", "muffola": "MUF", "pte": "PTE", "pozzetto": "PZ", "palo": "PL"}
+
+# --- serializzazione -------------------------------------------------------
+
+
+def _node_feature(node: Node, geojson: str) -> dict:
+    return {
+        "type": "Feature",
+        "id": node.id,
+        "geometry": json.loads(geojson),
+        "properties": {
+            "id": node.id,
+            "kind": node.kind,
+            "code": node.code,
+            "notes": node.notes,
+            "attributes": node.attributes,
+        },
+    }
+
+
+def _route_feature(route: Route, geojson: str) -> dict:
+    return {
+        "type": "Feature",
+        "id": route.id,
+        "geometry": json.loads(geojson),
+        "properties": {
+            "id": route.id,
+            "laying": route.laying,
+            "depth_cm": route.depth_cm,
+            "notes": route.notes,
+            "length_m": round(route.length_m, 2),
+            "start_node_id": route.start_node_id,
+            "end_node_id": route.end_node_id,
+            "ducts": [DuctOut.model_validate(d).model_dump() for d in route.ducts],
+        },
+    }
+
+
+def _load_node(db: Session, project_id: int, node_id: int) -> tuple[Node, str]:
+    row = db.execute(
+        select(Node, func.ST_AsGeoJSON(Node.location)).where(Node.id == node_id, Node.project_id == project_id)
+    ).one_or_none()
+    if row is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Nodo non trovato")
+    return row[0], row[1]
+
+
+def _load_route(db: Session, project_id: int, route_id: int) -> tuple[Route, str]:
+    row = db.execute(
+        select(Route, func.ST_AsGeoJSON(Route.geom))
+        .where(Route.id == route_id, Route.project_id == project_id)
+        .options(selectinload(Route.ducts))
+    ).one_or_none()
+    if row is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Tratta non trovata")
+    return row[0], row[1]
+
+
+# --- logica ----------------------------------------------------------------
+
+
+def _next_code(db: Session, project_id: int, kind: str) -> str:
+    count = db.scalar(select(func.count(Node.id)).where(Node.project_id == project_id, Node.kind == kind)) or 0
+    prefix = CODE_PREFIX[kind]
+    existing = set(db.scalars(select(Node.code).where(Node.project_id == project_id, Node.kind == kind)))
+    n = count + 1
+    while f"{prefix}-{n:03d}" in existing:
+        n += 1
+    return f"{prefix}-{n:03d}"
+
+
+def _nearest_node(db: Session, project_id: int, lon: float, lat: float) -> tuple[int, float, float] | None:
+    """Nodo più vicino entro la tolleranza: (id, lon, lat)."""
+    point = func.Geography(func.ST_SetSRID(func.ST_MakePoint(lon, lat), SRID))
+    row = db.execute(
+        select(Node.id, func.ST_X(Node.location), func.ST_Y(Node.location))
+        .where(
+            Node.project_id == project_id,
+            func.ST_DWithin(func.Geography(Node.location), point, SNAP_TOLERANCE_M),
+        )
+        .order_by(func.ST_Distance(func.Geography(Node.location), point))
+        .limit(1)
+    ).one_or_none()
+    return (row[0], row[1], row[2]) if row else None
+
+
+def _recompute_length(db: Session, route_id: int) -> None:
+    db.execute(update(Route).where(Route.id == route_id).values(length_m=func.ST_Length(func.Geography(Route.geom))))
+
+
+# --- endpoint --------------------------------------------------------------
+
+
+@router.get("/network", response_model=NetworkOut)
+def get_network(project_id: int, _: User = Depends(get_current_user), db: Session = Depends(get_db)) -> NetworkOut:
+    get_project_or_404(project_id, db)
+    nodes = db.execute(
+        select(Node, func.ST_AsGeoJSON(Node.location)).where(Node.project_id == project_id).order_by(Node.id)
+    ).all()
+    routes = db.execute(
+        select(Route, func.ST_AsGeoJSON(Route.geom))
+        .where(Route.project_id == project_id)
+        .options(selectinload(Route.ducts))
+        .order_by(Route.id)
+    ).all()
+    return NetworkOut(
+        nodes=FeatureCollection(features=[_node_feature(n, g) for n, g in nodes]),
+        routes=FeatureCollection(features=[_route_feature(r, g) for r, g in routes]),
+    )
+
+
+@router.post("/nodes", status_code=status.HTTP_201_CREATED)
+def create_node(project_id: int, data: NodeCreate, _: User = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
+    get_project_or_404(project_id, db)
+    node = Node(
+        project_id=project_id,
+        kind=data.kind,
+        code=data.code or _next_code(db, project_id, data.kind),
+        notes=data.notes,
+        attributes=data.attributes,
+        location=from_shape(Point(data.coordinates), srid=SRID),
+    )
+    db.add(node)
+    db.commit()
+    return _node_feature(*_load_node(db, project_id, node.id))
+
+
+@router.patch("/nodes/{node_id}")
+def update_node(
+    project_id: int, node_id: int, data: NodeUpdate, _: User = Depends(get_current_user), db: Session = Depends(get_db)
+) -> dict:
+    node, _geo = _load_node(db, project_id, node_id)
+    changes = data.model_dump(exclude_unset=True)
+    for key in ("code", "notes", "attributes"):
+        if key in changes:
+            setattr(node, key, changes[key])
+    if data.coordinates is not None:
+        new_point = func.ST_SetSRID(func.ST_MakePoint(*data.coordinates), SRID)
+        node.location = from_shape(Point(data.coordinates), srid=SRID)
+        # Le tratte agganciate al nodo lo seguono.
+        attached = db.scalars(
+            select(Route.id).where((Route.start_node_id == node_id) | (Route.end_node_id == node_id))
+        ).all()
+        db.execute(update(Route).where(Route.start_node_id == node_id).values(geom=func.ST_SetPoint(Route.geom, 0, new_point)))
+        db.execute(update(Route).where(Route.end_node_id == node_id).values(geom=func.ST_SetPoint(Route.geom, -1, new_point)))
+        for route_id in attached:
+            _recompute_length(db, route_id)
+    db.commit()
+    return _node_feature(*_load_node(db, project_id, node_id))
+
+
+@router.delete("/nodes/{node_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_node(project_id: int, node_id: int, _: User = Depends(get_current_user), db: Session = Depends(get_db)) -> None:
+    node, _geo = _load_node(db, project_id, node_id)
+    db.delete(node)
+    db.commit()
+
+
+@router.post("/routes", status_code=status.HTTP_201_CREATED)
+def create_route(project_id: int, data: RouteCreate, _: User = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
+    get_project_or_404(project_id, db)
+    coords = [tuple(c) for c in data.coordinates]
+    # Toglie i vertici consecutivi ripetuti (doppio clic in fase di disegno).
+    coords = [c for i, c in enumerate(coords) if i == 0 or c != coords[i - 1]]
+    if len(coords) < 2:
+        raise HTTPException(status_code=422, detail="Una tratta richiede almeno due punti distinti")
+
+    start = _nearest_node(db, project_id, *coords[0])
+    end = _nearest_node(db, project_id, *coords[-1])
+    if start:
+        coords[0] = (start[1], start[2])
+    if end:
+        coords[-1] = (end[1], end[2])
+    if start and end and start[0] == end[0] and len(coords) == 2:
+        raise HTTPException(status_code=422, detail="La tratta inizia e finisce sullo stesso nodo")
+
+    route = Route(
+        project_id=project_id,
+        laying=data.laying,
+        depth_cm=data.depth_cm,
+        notes=data.notes,
+        geom=from_shape(LineString(coords), srid=SRID),
+        length_m=0,
+        start_node_id=start[0] if start else None,
+        end_node_id=end[0] if end else None,
+        ducts=[Duct(**d.model_dump()) for d in data.ducts],
+    )
+    db.add(route)
+    db.flush()
+    _recompute_length(db, route.id)
+    db.commit()
+    db.refresh(route)
+    return _route_feature(*_load_route(db, project_id, route.id))
+
+
+@router.patch("/routes/{route_id}")
+def update_route(
+    project_id: int, route_id: int, data: RouteUpdate, _: User = Depends(get_current_user), db: Session = Depends(get_db)
+) -> dict:
+    route, _geo = _load_route(db, project_id, route_id)
+    changes = data.model_dump(exclude_unset=True)
+    for key in ("laying", "depth_cm", "notes"):
+        if key in changes:
+            if key == "laying" and changes[key] is None:
+                raise HTTPException(status_code=422, detail="Il tipo di posa è obbligatorio")
+            setattr(route, key, changes[key])
+    if data.ducts is not None:
+        route.ducts = [Duct(**d.model_dump()) for d in data.ducts]
+    db.commit()
+    db.expire_all()
+    return _route_feature(*_load_route(db, project_id, route_id))
+
+
+@router.delete("/routes/{route_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_route(project_id: int, route_id: int, _: User = Depends(get_current_user), db: Session = Depends(get_db)) -> None:
+    route, _geo = _load_route(db, project_id, route_id)
+    db.delete(route)
+    db.commit()
+
+
+@router.get("/network/summary", response_model=NetworkSummary)
+def network_summary(project_id: int, _: User = Depends(get_current_user), db: Session = Depends(get_db)) -> NetworkSummary:
+    get_project_or_404(project_id, db)
+    node_counts = dict(
+        db.execute(select(Node.kind, func.count(Node.id)).where(Node.project_id == project_id).group_by(Node.kind)).all()
+    )
+    route_rows = db.execute(
+        select(Route.laying, func.count(Route.id), func.coalesce(func.sum(Route.length_m), 0))
+        .where(Route.project_id == project_id)
+        .group_by(Route.laying)
+    ).all()
+    duct_rows = db.execute(
+        select(Duct.kind, Duct.diameter_mm, func.sum(Route.length_m * Duct.quantity))
+        .join(Route, Duct.route_id == Route.id)
+        .where(Route.project_id == project_id)
+        .group_by(Duct.kind, Duct.diameter_mm)
+        .order_by(Duct.kind, Duct.diameter_mm)
+    ).all()
+    routes_by_laying = {laying: (count, float(length)) for laying, count, length in route_rows}
+    return NetworkSummary(
+        nodes={kind: node_counts.get(kind, 0) for kind in get_args(NodeKind)},
+        routes=[
+            LayingSummary(laying=laying, routes=routes_by_laying.get(laying, (0, 0.0))[0],
+                          length_m=round(routes_by_laying.get(laying, (0, 0.0))[1], 2))
+            for laying in get_args(LayingType)
+        ],
+        ducts=[DuctSummary(kind=k, diameter_mm=d, length_m=round(float(m), 2)) for k, d, m in duct_rows],
+        total_route_length_m=round(sum(length for _c, length in routes_by_laying.values()), 2),
+    )

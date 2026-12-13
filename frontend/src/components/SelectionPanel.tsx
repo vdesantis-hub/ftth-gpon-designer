@@ -1,0 +1,180 @@
+import { useState } from 'react'
+import {
+  LAYING_LABELS,
+  LAYING_TYPES,
+  NODE_LABELS,
+  formatMeters,
+  type Duct,
+  type LayingType,
+  type NodeFeature,
+  type RouteFeature,
+} from '../network'
+
+interface NodeProps {
+  node: NodeFeature
+  routeCount: number
+  onSave: (changes: { code: string | null; notes: string | null }) => Promise<void>
+  onDelete: () => Promise<void>
+}
+
+export function NodePanel({ node, routeCount, onSave, onDelete }: NodeProps) {
+  const p = node.properties
+  const [code, setCode] = useState(p.code ?? '')
+  const [notes, setNotes] = useState(p.notes ?? '')
+  const [busy, setBusy] = useState(false)
+  const dirty = code !== (p.code ?? '') || notes !== (p.notes ?? '')
+
+  async function run(action: () => Promise<void>) {
+    setBusy(true)
+    try {
+      await action()
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="panel">
+      <h3>{NODE_LABELS[p.kind]}</h3>
+      <p className="muted small">
+        {routeCount === 0 ? 'Nessuna tratta collegata' : `${routeCount} tratte collegate`}
+      </p>
+      <label>
+        Codice
+        <input value={code} onChange={(e) => setCode(e.target.value)} maxLength={64} />
+      </label>
+      <label>
+        Note
+        <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={3} maxLength={1000} />
+      </label>
+      <div className="row end">
+        <button
+          className="secondary danger-text"
+          disabled={busy}
+          onClick={() => window.confirm(`Eliminare ${p.code ?? 'il nodo'}?`) && run(onDelete)}
+        >
+          Elimina
+        </button>
+        <button disabled={busy || !dirty} onClick={() => run(() => onSave({ code: code.trim() || null, notes: notes.trim() || null }))}>
+          Salva
+        </button>
+      </div>
+    </div>
+  )
+}
+
+interface RouteProps {
+  route: RouteFeature
+  nodeCode: (id: number | null) => string | null
+  onSave: (changes: { laying: LayingType; depth_cm: number | null; notes: string | null; ducts: Duct[] }) => Promise<void>
+  onDelete: () => Promise<void>
+}
+
+const NEW_DUCT: Duct = { kind: 'minitubo', diameter_mm: 10, color: null, quantity: 1 }
+
+export function RoutePanel({ route, nodeCode, onSave, onDelete }: RouteProps) {
+  const p = route.properties
+  const [laying, setLaying] = useState<LayingType>(p.laying)
+  const [depth, setDepth] = useState(p.depth_cm?.toString() ?? '')
+  const [notes, setNotes] = useState(p.notes ?? '')
+  const [ducts, setDucts] = useState<Duct[]>(p.ducts.map(({ kind, diameter_mm, color, quantity }) => ({ kind, diameter_mm, color, quantity })))
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const updateDuct = (i: number, changes: Partial<Duct>) => setDucts((list) => list.map((d, j) => (j === i ? { ...d, ...changes } : d)))
+
+  async function save() {
+    setBusy(true)
+    setError(null)
+    try {
+      await onSave({ laying, depth_cm: depth === '' ? null : Number(depth), notes: notes.trim() || null, ducts })
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Errore')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const from = nodeCode(p.start_node_id) ?? 'libero'
+  const to = nodeCode(p.end_node_id) ?? 'libero'
+
+  return (
+    <div className="panel">
+      <h3>Tratta · {formatMeters(p.length_m)}</h3>
+      <p className="muted small">
+        Da {from} a {to}
+      </p>
+      <label>
+        Tipo di posa
+        <select value={laying} onChange={(e) => setLaying(e.target.value as LayingType)}>
+          {LAYING_TYPES.map((l) => (
+            <option key={l} value={l}>
+              {LAYING_LABELS[l]}
+            </option>
+          ))}
+        </select>
+      </label>
+      {laying !== 'aereo' && (
+        <label>
+          Profondità (cm)
+          <input type="number" min={0} value={depth} onChange={(e) => setDepth(e.target.value)} />
+        </label>
+      )}
+      <div className="ducts">
+        <div className="ducts-head">
+          <span>Tubi e minitubi</span>
+          <button className="link" onClick={() => setDucts((list) => [...list, { ...NEW_DUCT }])}>
+            + Aggiungi
+          </button>
+        </div>
+        {ducts.length === 0 && <p className="muted small">Nessun tubo.</p>}
+        {ducts.map((d, i) => (
+          <div className="duct-row" key={i}>
+            <input
+              type="number"
+              min={1}
+              title="Quantità"
+              value={d.quantity}
+              onChange={(e) => updateDuct(i, { quantity: Math.max(1, Number(e.target.value)) })}
+            />
+            <span>×</span>
+            <select value={d.kind} onChange={(e) => updateDuct(i, { kind: e.target.value as Duct['kind'] })}>
+              <option value="minitubo">Minitubo</option>
+              <option value="tubo">Tubo</option>
+            </select>
+            <span>Ø</span>
+            <input
+              type="number"
+              min={1}
+              title="Diametro in mm"
+              value={d.diameter_mm}
+              onChange={(e) => updateDuct(i, { diameter_mm: Math.max(1, Number(e.target.value)) })}
+            />
+            <span>mm</span>
+            <input
+              placeholder="colore"
+              value={d.color ?? ''}
+              onChange={(e) => updateDuct(i, { color: e.target.value || null })}
+            />
+            <button className="link danger" title="Rimuovi" onClick={() => setDucts((list) => list.filter((_, j) => j !== i))}>
+              ×
+            </button>
+          </div>
+        ))}
+      </div>
+      <label>
+        Note
+        <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} maxLength={1000} />
+      </label>
+      {error && <p className="error">{error}</p>}
+      <div className="row end">
+        <button className="secondary danger-text" disabled={busy} onClick={() => window.confirm('Eliminare la tratta?') && onDelete()}>
+          Elimina
+        </button>
+        <button disabled={busy} onClick={save}>
+          Salva
+        </button>
+      </div>
+    </div>
+  )
+}

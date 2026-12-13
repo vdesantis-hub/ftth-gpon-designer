@@ -34,6 +34,7 @@ export interface BuildingProperties {
 }
 
 import type { FeatureCollection } from 'geojson'
+import type { Coordinate, Duct, LayingType, Network, NetworkSummary, NodeFeature, NodeKind, RouteFeature } from './network'
 export type { FeatureCollection }
 
 const TOKEN_KEY = 'ftth.token'
@@ -97,4 +98,29 @@ export const api = {
   footprints: (projectId: number) => request<FeatureCollection>(`/projects/${projectId}/buildings/footprints`),
   importBuildings: (projectId: number, form: FormData) =>
     request<ImportResult>(`/projects/${projectId}/buildings/import`, { method: 'POST', body: form }),
+
+  network: (projectId: number) => request<Network>(`/projects/${projectId}/network`),
+  networkSummary: (projectId: number) => request<NetworkSummary>(`/projects/${projectId}/network/summary`),
+  createNode: (projectId: number, kind: NodeKind, coordinates: Coordinate) =>
+    request<NodeFeature>(`/projects/${projectId}/nodes`, { method: 'POST', body: JSON.stringify({ kind, coordinates }) }),
+  updateNode: (
+    projectId: number,
+    nodeId: number,
+    changes: { coordinates?: Coordinate; code?: string | null; notes?: string | null },
+  ) => request<NodeFeature>(`/projects/${projectId}/nodes/${nodeId}`, { method: 'PATCH', body: JSON.stringify(changes) }),
+  deleteNode: (projectId: number, nodeId: number) =>
+    request<void>(`/projects/${projectId}/nodes/${nodeId}`, { method: 'DELETE' }),
+  createRoute: (projectId: number, laying: LayingType, coordinates: Coordinate[]) =>
+    request<RouteFeature>(`/projects/${projectId}/routes`, {
+      method: 'POST',
+      body: JSON.stringify({ laying, coordinates }),
+    }),
+  updateRoute: (
+    projectId: number,
+    routeId: number,
+    changes: { laying?: LayingType; depth_cm?: number | null; notes?: string | null; ducts?: Duct[] },
+  ) =>
+    request<RouteFeature>(`/projects/${projectId}/routes/${routeId}`, { method: 'PATCH', body: JSON.stringify(changes) }),
+  deleteRoute: (projectId: number, routeId: number) =>
+    request<void>(`/projects/${projectId}/routes/${routeId}`, { method: 'DELETE' }),
 }

@@ -4,7 +4,8 @@ Web app interna per progettare reti FTTH GPON su mappa: dal POP/OLT fino al PTE,
 materiali calcolati dal disegno. Architettura e piano a fasi:
 [documento di progetto](https://claude.ai/artifact/9d3x7ThCgRJo8Hguj6QmAt).
 
-**Stato: fase 1 (fondamenta)** — login, progetti, mappa, import di civici ed edifici.
+**Stato: fase 2 (infrastruttura e nodi)** — login, progetti, import di civici ed edifici, disegno di nodi
+(POP, armadi, muffole, PTE, pozzetti, pali) e tratte per tipo di posa con tubi e minitubi, riepilogo dei metri.
 
 | Parte | Tecnologia |
 | --- | --- |
@@ -69,3 +70,14 @@ nella finestra di import:
 
 La mappa di base usa le tile standard di OpenStreetMap, adatte a un uso leggero. Per un uso intenso o per le
 ortofoto imposta `VITE_ORTHO_TILES` con un servizio di cui hai i diritti d'uso.
+
+## Disegno della rete
+
+- **Nodi**: scegli il tipo nella barra a sinistra e clicca sulla mappa. Il codice (es. `PZ-001`, `PTE-003`) viene
+  assegnato in automatico e si può cambiare.
+- **Tratte**: scegli il tipo di posa, clicca i punti, chiudi con doppio clic o Invio. Backspace toglie l'ultimo
+  punto, Esc annulla. Il cursore si aggancia a nodi e vertici vicini; gli estremi entro 3 m da un nodo vengono
+  collegati a quel nodo.
+- **Modifica**: con *Seleziona* clicca un nodo o una tratta per modificarne attributi, tubi e minitubi. Un nodo
+  selezionato si può trascinare, e le tratte collegate lo seguono.
+- **Riepilogo**: metri per tipo di posa, metri di tubo per diametro e numero di nodi per tipo.
