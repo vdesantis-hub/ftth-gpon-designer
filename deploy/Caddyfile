@@ -2,6 +2,11 @@
 # SITE_ADDRESS: nome del server (es. ftth.azienda.it) o il suo IP.
 # TLS: "internal" usa un certificato della CA interna di Caddy (va bene in rete aziendale);
 #      un indirizzo email attiva Let's Encrypt, se il nome è pubblico e le porte 80/443 sono raggiungibili da internet.
+{
+	# Chi apre l'app con l'indirizzo IP non invia il nome (SNI): usa comunque questo certificato.
+	default_sni {$SITE_ADDRESS:localhost}
+}
+
 {$SITE_ADDRESS:localhost} {
 	tls {$TLS:internal}
 	encode gzip

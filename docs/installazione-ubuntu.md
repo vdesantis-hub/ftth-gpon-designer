@@ -6,7 +6,7 @@ Alla fine l'app risponde in HTTPS all'indirizzo del server e salva un backup del
 ## 1. Requisiti
 
 - Ubuntu 22.04 o 24.04, 2 CPU, 4 GB di RAM, 20 GB di disco (più lo spazio per i backup).
-- Un nome DNS interno per il server (es. `ftth.azienda.local`) oppure il suo indirizzo IP.
+- Un indirizzo IP fisso per il server (es. `192.168.1.50`), oppure un nome DNS interno.
 - Porte 80 e 443 raggiungibili dai PC dei colleghi.
 
 ## 2. Installare Docker
@@ -46,13 +46,13 @@ git config core.sshCommand "ssh -i ~/.ssh/ftth_deploy"
 cp .env.example .env
 sed -i "s|^SECRET_KEY=.*|SECRET_KEY=$(openssl rand -base64 48 | tr -d '\n')|" .env
 sed -i "s|^DB_PASSWORD=.*|DB_PASSWORD=$(openssl rand -hex 24)|" .env
-nano .env    # imposta SITE_ADDRESS con il nome o l'IP del server
+nano .env    # imposta SITE_ADDRESS con l'IP del server, es. 192.168.1.50
 ```
 
 | Variabile | Cosa fa |
 | --- | --- |
-| `SITE_ADDRESS` | Nome o IP con cui i colleghi aprono l'app |
-| `TLS` | `internal`: certificato della CA interna di Caddy, per la rete aziendale. Un'email: certificato Let's Encrypt, solo se il nome è pubblico e le porte 80/443 sono raggiungibili da internet |
+| `SITE_ADDRESS` | IP (o nome) con cui i colleghi aprono l'app, es. `192.168.1.50` |
+| `TLS` | `internal`: certificato della CA interna di Caddy, per la rete aziendale. Con un indirizzo IP va lasciato `internal`. Un'email: certificato Let's Encrypt, solo se il nome è pubblico e le porte 80/443 sono raggiungibili da internet |
 | `BACKUP_DIR` | Cartella dei backup sul server (consigliato un disco o una cartella di rete diversa) |
 | `BACKUP_HOUR`, `BACKUP_KEEP_DAYS` | Ora del backup giornaliero e giorni di conservazione |
 
@@ -63,7 +63,7 @@ docker compose up -d --build
 docker compose exec backend python -m app.cli create-admin --email tu@azienda.it --name "Nome Cognome"
 ```
 
-Apri `https://<SITE_ADDRESS>` dal browser.
+Apri `https://<SITE_ADDRESS>` dal browser, per esempio `https://192.168.1.50`. L'IP deve essere fisso: se cambia, aggiorna `SITE_ADDRESS` e riavvia con `docker compose up -d`.
 
 Se il firewall `ufw` è attivo:
 
