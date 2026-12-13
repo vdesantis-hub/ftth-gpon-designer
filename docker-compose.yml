@@ -1,0 +1,36 @@
+services:
+  db:
+    image: postgis/postgis:16-3.4
+    environment:
+      POSTGRES_USER: ftth
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-ftth}
+      POSTGRES_DB: ftth
+    volumes:
+      - dbdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ftth -d ftth"]
+      interval: 5s
+      retries: 10
+
+  backend:
+    build: ./backend
+    environment:
+      DATABASE_URL: postgresql+psycopg://ftth:${DB_PASSWORD:-ftth}@db:5432/ftth
+      SECRET_KEY: ${SECRET_KEY:?Imposta SECRET_KEY nel file .env}
+    depends_on:
+      db:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        VITE_ORTHO_TILES: ${VITE_ORTHO_TILES:-}
+        VITE_ORTHO_ATTRIBUTION: ${VITE_ORTHO_ATTRIBUTION:-}
+    ports:
+      - "8080:80"
+    depends_on:
+      - backend
+
+volumes:
+  dbdata:
