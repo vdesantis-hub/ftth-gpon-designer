@@ -31,10 +31,26 @@ export interface BuildingProperties {
   house_number: string | null
   units: number
   kind: string | null
+  pte_node_id: number | null
+  drop_length_m: number | null
 }
 
 import type { FeatureCollection } from 'geojson'
-import type { Coordinate, Duct, LayingType, Network, NetworkSummary, NodeFeature, NodeKind, RouteFeature } from './network'
+import type {
+  CableFeature,
+  Cables,
+  Coordinate,
+  Duct,
+  LayingType,
+  Network,
+  NetworkSummary,
+  NodeFeature,
+  NodeKind,
+  OltPorts,
+  OpticalPath,
+  RouteFeature,
+  SplitterInfo,
+} from './network'
 export type { FeatureCollection }
 
 const TOKEN_KEY = 'ftth.token'
@@ -106,7 +122,7 @@ export const api = {
   updateNode: (
     projectId: number,
     nodeId: number,
-    changes: { coordinates?: Coordinate; code?: string | null; notes?: string | null },
+    changes: { coordinates?: Coordinate; code?: string | null; notes?: string | null; attributes?: Record<string, unknown> },
   ) => request<NodeFeature>(`/projects/${projectId}/nodes/${nodeId}`, { method: 'PATCH', body: JSON.stringify(changes) }),
   deleteNode: (projectId: number, nodeId: number) =>
     request<void>(`/projects/${projectId}/nodes/${nodeId}`, { method: 'DELETE' }),
@@ -123,4 +139,41 @@ export const api = {
     request<RouteFeature>(`/projects/${projectId}/routes/${routeId}`, { method: 'PATCH', body: JSON.stringify(changes) }),
   deleteRoute: (projectId: number, routeId: number) =>
     request<void>(`/projects/${projectId}/routes/${routeId}`, { method: 'DELETE' }),
+
+  cables: (projectId: number) => request<Cables>(`/projects/${projectId}/cables`),
+  createCable: (projectId: number, startNodeId: number, endNodeId: number, fiberCount: number) =>
+    request<CableFeature>(`/projects/${projectId}/cables`, {
+      method: 'POST',
+      body: JSON.stringify({ start_node_id: startNodeId, end_node_id: endNodeId, fiber_count: fiberCount }),
+    }),
+  updateCable: (
+    projectId: number,
+    cableId: number,
+    changes: { code?: string; fiber_count?: number; cable_type?: string; slack_m?: number; notes?: string | null },
+  ) => request<CableFeature>(`/projects/${projectId}/cables/${cableId}`, { method: 'PATCH', body: JSON.stringify(changes) }),
+  deleteCable: (projectId: number, cableId: number) =>
+    request<void>(`/projects/${projectId}/cables/${cableId}`, { method: 'DELETE' }),
+
+  splitters: (projectId: number) => request<SplitterInfo[]>(`/projects/${projectId}/splitters`),
+  oltPorts: (projectId: number) => request<OltPorts[]>(`/projects/${projectId}/olt-ports`),
+  createSplitter: (projectId: number, nodeId: number, ratio: number) =>
+    request<SplitterInfo>(`/projects/${projectId}/nodes/${nodeId}/splitters`, { method: 'POST', body: JSON.stringify({ ratio }) }),
+  deleteSplitter: (projectId: number, splitterId: number) =>
+    request<void>(`/projects/${projectId}/splitters/${splitterId}`, { method: 'DELETE' }),
+  setSplitterInput: (
+    projectId: number,
+    splitterId: number,
+    source: { olt: { node_id: number; port: number } } | { splitter: { splitter_id: number; output: number } },
+  ) =>
+    request<SplitterInfo>(`/projects/${projectId}/splitters/${splitterId}/input`, { method: 'PUT', body: JSON.stringify(source) }),
+  clearSplitterInput: (projectId: number, splitterId: number) =>
+    request<void>(`/projects/${projectId}/splitters/${splitterId}/input`, { method: 'DELETE' }),
+
+  assignBuildings: (projectId: number, maxDistance: number, replace: boolean) =>
+    request<{ assigned: number; unassigned: number; warnings: string[] }>(`/projects/${projectId}/buildings/assign-pte`, {
+      method: 'POST',
+      body: JSON.stringify({ max_distance_m: maxDistance, replace }),
+    }),
+  opticalPath: (projectId: number, buildingId: number) =>
+    request<OpticalPath>(`/projects/${projectId}/buildings/${buildingId}/optical-path`),
 }

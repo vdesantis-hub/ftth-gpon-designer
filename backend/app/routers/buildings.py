@@ -35,6 +35,8 @@ def list_buildings(project_id: int, _: User = Depends(get_current_user), db: Ses
                 "house_number": b.house_number,
                 "units": b.units,
                 "kind": b.kind,
+                "pte_node_id": b.pte_node_id,
+                "drop_length_m": round(b.drop_length_m, 1) if b.drop_length_m is not None else None,
             },
         }
         for b, geom in rows

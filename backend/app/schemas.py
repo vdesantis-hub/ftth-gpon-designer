@@ -153,3 +153,70 @@ class NetworkSummary(BaseModel):
     routes: list[LayingSummary]
     ducts: list[DuctSummary]
     total_route_length_m: float
+
+
+FIBER_COUNTS = (2, 4, 6, 8, 12, 24, 36, 48, 72, 96, 144, 192, 288)
+
+
+class CableCreate(BaseModel):
+    start_node_id: int
+    end_node_id: int
+    fiber_count: int = Field(gt=0, le=1728)
+    cable_type: str = Field(default="G.657A2", max_length=32)
+    slack_m: float = Field(default=0, ge=0, le=10000)
+    code: str | None = Field(default=None, max_length=64)
+
+
+class CableUpdate(BaseModel):
+    code: str | None = Field(default=None, min_length=1, max_length=64)
+    fiber_count: int | None = Field(default=None, gt=0, le=1728)
+    cable_type: str | None = Field(default=None, max_length=32)
+    slack_m: float | None = Field(default=None, ge=0, le=10000)
+    notes: str | None = Field(default=None, max_length=1000)
+
+
+SplitterRatio = Literal[2, 4, 8, 16, 32, 64]
+
+
+class SplitterCreate(BaseModel):
+    ratio: SplitterRatio = 8
+    level: Literal[1, 2] | None = None  # se omesso: 1 negli armadi e nei POP, 2 altrove
+    loss_db: float | None = Field(default=None, ge=0, le=40)
+
+
+class OltSource(BaseModel):
+    node_id: int
+    port: int = Field(ge=1)
+
+
+class SplitterSource(BaseModel):
+    splitter_id: int
+    output: int = Field(ge=1)
+
+
+class SplitterInput(BaseModel):
+    olt: OltSource | None = None
+    splitter: SplitterSource | None = None
+
+
+class SplitterOut(BaseModel):
+    id: int
+    node_id: int
+    node_code: str | None
+    ratio: int
+    level: int
+    loss_db: float
+    source: dict[str, Any] | None  # {"olt": {...}} | {"splitter": {...}}
+    used_outputs: list[int]
+    fibers: list[dict[str, Any]]
+
+
+class AssignBuildingsIn(BaseModel):
+    max_distance_m: float = Field(default=200, gt=0, le=5000)
+    replace: bool = False
+
+
+class AssignBuildingsOut(BaseModel):
+    assigned: int
+    unassigned: int
+    warnings: list[str]

@@ -307,6 +307,9 @@ button.tool.active {
 .panel h3 {
   margin-top: 0;
   color: #1f2933;
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 15px;
 }
 .panel label {
   margin-bottom: 8px;
@@ -364,4 +367,69 @@ tr.total td {
   max-width: 80%;
   text-align: center;
   pointer-events: none;
+}
+
+.tool-grid.three {
+  grid-template-columns: 1fr 1fr 1fr;
+}
+.splitters {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid #f0d78c;
+  font-size: 14px;
+}
+.splitter {
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 8px;
+  margin-bottom: 8px;
+}
+.splitter-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.splitter-head button {
+  margin-left: auto;
+}
+.splitter select {
+  font-size: 13px;
+  padding: 4px;
+}
+.splitter p {
+  margin: 4px 0 0;
+}
+.row label {
+  flex: 1;
+  min-width: 0;
+}
+.row label input {
+  min-width: 0;
+  width: 100%;
+}
+ol.path {
+  margin: 8px 0;
+  padding-left: 20px;
+  font-size: 13px;
+}
+ol.path li {
+  margin-bottom: 4px;
+}
+ol.path li.step-splitter,
+ol.path li.step-olt {
+  font-weight: 600;
+}
+ol.path li.step-splice {
+  color: var(--muted);
+}
+.ok {
+  color: #2b8a3e;
+}
+.assign {
+  margin-top: 8px;
+}
+.assign p {
+  margin: 6px 0 0;
 }

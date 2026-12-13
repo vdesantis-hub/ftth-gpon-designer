@@ -82,10 +82,86 @@ export interface NetworkSummary {
 
 export type Coordinate = [number, number]
 
-/** Strumento attivo sulla mappa. */
-export type Tool = { type: 'select' } | { type: 'node'; kind: NodeKind } | { type: 'route'; laying: LayingType }
+export interface CableProps {
+  id: number
+  code: string
+  fiber_count: number
+  used_fibers: number
+  cable_type: string
+  slack_m: number
+  length_m: number
+  start_node_id: number
+  end_node_id: number
+  start_code: string | null
+  end_code: string | null
+  notes: string | null
+  route_ids: number[]
+}
 
-export type Selection = { type: 'node'; id: number } | { type: 'route'; id: number } | null
+export type CableFeature = Feature<LineString, CableProps>
+export type Cables = FeatureCollection<LineString, CableProps>
+
+export const FIBER_COUNTS = [12, 24, 48, 96, 144] as const
+
+export interface SplitterInfo {
+  id: number
+  node_id: number
+  node_code: string | null
+  ratio: number
+  level: number
+  loss_db: number
+  source:
+    | { olt: { node_id: number; port: number; node_code: string | null } }
+    | { splitter: { splitter_id: number; output: number; node_code: string | null; ratio: number } }
+    | null
+  used_outputs: number[]
+  fibers: { cable_code: string; fiber: number; from_code: string | null; to_code: string | null }[]
+}
+
+export interface OltPorts {
+  node_id: number
+  node_code: string | null
+  ports: number
+  used: Record<string, number>
+}
+
+export type PathStep =
+  | { type: 'olt'; node_code: string | null; port: number }
+  | { type: 'fiber'; cable_code: string; fiber: number; from_code: string | null; to_code: string | null; length_m: number }
+  | { type: 'splice'; node_code: string | null }
+  | { type: 'splitter'; node_code: string | null; ratio: number; level: number; loss_db: number; output: number | null }
+  | { type: 'drop'; pte_code: string | null; length_m: number | null }
+  | { type: 'building'; address: string | null; units: number }
+
+export interface OpticalPath {
+  building_id: number
+  address: string | null
+  units: number
+  pte_code: string | null
+  drop_length_m: number | null
+  steps: PathStep[]
+  fiber_length_m: number
+  total_length_m: number
+  splices: number
+  splitter_loss_db: number
+  olt: { node_code: string | null; port: number } | null
+  complete: boolean
+  problems: string[]
+}
+
+/** Strumento attivo sulla mappa. */
+export type Tool =
+  | { type: 'select' }
+  | { type: 'node'; kind: NodeKind }
+  | { type: 'route'; laying: LayingType }
+  | { type: 'cable'; fiberCount: number }
+
+export type Selection =
+  | { type: 'node'; id: number }
+  | { type: 'route'; id: number }
+  | { type: 'cable'; id: number }
+  | { type: 'building'; id: number }
+  | null
 
 export const formatMeters = (m: number) =>
   m >= 1000 ? `${(m / 1000).toLocaleString('it-IT', { maximumFractionDigits: 2 })} km` : `${Math.round(m).toLocaleString('it-IT')} m`

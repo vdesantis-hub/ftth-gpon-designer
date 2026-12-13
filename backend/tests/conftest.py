@@ -29,7 +29,7 @@ def migrated_db():
 def clean_tables():
     yield
     with engine.begin() as conn:
-        conn.execute(text("TRUNCATE ducts, routes, nodes, buildings, projects, users RESTART IDENTITY CASCADE"))
+        conn.execute(text("TRUNCATE link_fibers, links, splitters, cable_routes, cables, ducts, routes, nodes, buildings, projects, users RESTART IDENTITY CASCADE"))
 
 
 def _make_user(email: str, admin: bool) -> None:

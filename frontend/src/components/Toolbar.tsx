@@ -1,4 +1,4 @@
-import { LAYING_COLORS, LAYING_LABELS, LAYING_TYPES, NODE_COLORS, NODE_KINDS, NODE_LABELS, type Tool } from '../network'
+import { FIBER_COUNTS, LAYING_COLORS, LAYING_LABELS, LAYING_TYPES, NODE_COLORS, NODE_KINDS, NODE_LABELS, type Tool } from '../network'
 
 interface Props {
   tool: Tool
@@ -27,6 +27,10 @@ export default function Toolbar({ tool, onChange }: Props) {
       <h3>Tratte</h3>
       <div className="tool-grid">
         {LAYING_TYPES.map((l) => button({ type: 'route', laying: l }, LAYING_LABELS[l], LAYING_COLORS[l], true))}
+      </div>
+      <h3>Cavi ottici</h3>
+      <div className="tool-grid three">
+        {FIBER_COUNTS.map((n) => button({ type: 'cable', fiberCount: n }, `${n} fo`, '#212529', true))}
       </div>
     </div>
   )

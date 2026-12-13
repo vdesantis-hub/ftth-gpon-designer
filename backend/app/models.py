@@ -1,7 +1,7 @@
 from datetime import datetime
 
 from geoalchemy2 import Geometry
-from sqlalchemy import ForeignKey, String, func
+from sqlalchemy import ForeignKey, String, UniqueConstraint, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -53,6 +53,8 @@ class Building(Base):
     location = mapped_column(Geometry("POINT", srid=SRID), nullable=False)
     footprint = mapped_column(Geometry("MULTIPOLYGON", srid=SRID), nullable=True)
     attributes: Mapped[dict] = mapped_column(JSONB, default=dict)
+    pte_node_id: Mapped[int | None] = mapped_column(ForeignKey("nodes.id", ondelete="SET NULL"), index=True)
+    drop_length_m: Mapped[float | None]
 
     project: Mapped[Project] = relationship(back_populates="buildings")
 
@@ -108,3 +110,88 @@ class Duct(Base):
     quantity: Mapped[int] = mapped_column(default=1)
 
     route: Mapped[Route] = relationship(back_populates="ducts")
+
+
+class Cable(Base):
+    """Cavo ottico tra due nodi, posato lungo una sequenza di tratte."""
+
+    __tablename__ = "cables"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    code: Mapped[str] = mapped_column(String(64))
+    fiber_count: Mapped[int]
+    cable_type: Mapped[str] = mapped_column(String(32), default="G.657A2")
+    start_node_id: Mapped[int] = mapped_column(ForeignKey("nodes.id", ondelete="CASCADE"), index=True)
+    end_node_id: Mapped[int] = mapped_column(ForeignKey("nodes.id", ondelete="CASCADE"), index=True)
+    slack_m: Mapped[float] = mapped_column(default=0)  # scorta totale
+    notes: Mapped[str | None] = mapped_column(String(1000))
+
+    segments: Mapped[list["CableRoute"]] = relationship(
+        back_populates="cable", cascade="all, delete-orphan", passive_deletes=True, order_by="CableRoute.seq"
+    )
+
+
+class CableRoute(Base):
+    """Tratta attraversata da un cavo, in ordine dal nodo di partenza."""
+
+    __tablename__ = "cable_routes"
+
+    cable_id: Mapped[int] = mapped_column(ForeignKey("cables.id", ondelete="CASCADE"), primary_key=True)
+    seq: Mapped[int] = mapped_column(primary_key=True)
+    route_id: Mapped[int] = mapped_column(ForeignKey("routes.id", ondelete="CASCADE"), index=True)
+
+    cable: Mapped[Cable] = relationship(back_populates="segments")
+
+
+class Splitter(Base):
+    __tablename__ = "splitters"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    node_id: Mapped[int] = mapped_column(ForeignKey("nodes.id", ondelete="CASCADE"), index=True)
+    ratio: Mapped[int]  # numero di uscite: 2, 4, 8, 16, 32, 64
+    level: Mapped[int]  # 1 = primo livello (alimentato dall'OLT), 2 = secondo livello
+    loss_db: Mapped[float]
+
+
+class Link(Base):
+    """Collegamento ottico che alimenta l'ingresso di uno splitter.
+
+    La sorgente è una porta PON dell'OLT in un POP (source_node_id + olt_port)
+    oppure l'uscita di uno splitter (source_splitter_id + source_output)."""
+
+    __tablename__ = "links"
+    __table_args__ = (
+        UniqueConstraint("source_node_id", "olt_port", name="uq_links_olt_port"),
+        UniqueConstraint("source_splitter_id", "source_output", name="uq_links_splitter_output"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    target_splitter_id: Mapped[int] = mapped_column(
+        ForeignKey("splitters.id", ondelete="CASCADE"), unique=True, index=True
+    )
+    source_node_id: Mapped[int | None] = mapped_column(ForeignKey("nodes.id", ondelete="CASCADE"))
+    olt_port: Mapped[int | None]
+    source_splitter_id: Mapped[int | None] = mapped_column(ForeignKey("splitters.id", ondelete="CASCADE"), index=True)
+    source_output: Mapped[int | None]
+
+    fibers: Mapped[list["LinkFiber"]] = relationship(
+        back_populates="link", cascade="all, delete-orphan", passive_deletes=True, order_by="LinkFiber.seq"
+    )
+
+
+class LinkFiber(Base):
+    """Fibra di un cavo usata da un collegamento; i cambi di cavo sono giunzioni."""
+
+    __tablename__ = "link_fibers"
+    __table_args__ = (UniqueConstraint("cable_id", "fiber", name="uq_link_fibers_cable_fiber"),)
+
+    link_id: Mapped[int] = mapped_column(ForeignKey("links.id", ondelete="CASCADE"), primary_key=True)
+    seq: Mapped[int] = mapped_column(primary_key=True)
+    cable_id: Mapped[int] = mapped_column(ForeignKey("cables.id", ondelete="CASCADE"), index=True)
+    fiber: Mapped[int]
+    from_node_id: Mapped[int] = mapped_column(ForeignKey("nodes.id", ondelete="CASCADE"))
+    to_node_id: Mapped[int] = mapped_column(ForeignKey("nodes.id", ondelete="CASCADE"))
+
+    link: Mapped[Link] = relationship(back_populates="fibers")

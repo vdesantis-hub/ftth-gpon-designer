@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import {
   LAYING_LABELS,
   LAYING_TYPES,
@@ -13,16 +13,19 @@ import {
 interface NodeProps {
   node: NodeFeature
   routeCount: number
-  onSave: (changes: { code: string | null; notes: string | null }) => Promise<void>
+  onSave: (changes: { code: string | null; notes: string | null; attributes: Record<string, unknown> }) => Promise<void>
   onDelete: () => Promise<void>
+  children?: ReactNode
 }
 
-export function NodePanel({ node, routeCount, onSave, onDelete }: NodeProps) {
+export function NodePanel({ node, routeCount, onSave, onDelete, children }: NodeProps) {
   const p = node.properties
+  const initialPorts = String(p.attributes.pon_ports ?? 16)
   const [code, setCode] = useState(p.code ?? '')
   const [notes, setNotes] = useState(p.notes ?? '')
+  const [ports, setPorts] = useState(initialPorts)
   const [busy, setBusy] = useState(false)
-  const dirty = code !== (p.code ?? '') || notes !== (p.notes ?? '')
+  const dirty = code !== (p.code ?? '') || notes !== (p.notes ?? '') || (p.kind === 'pop' && ports !== initialPorts)
 
   async function run(action: () => Promise<void>) {
     setBusy(true)
@@ -43,9 +46,15 @@ export function NodePanel({ node, routeCount, onSave, onDelete }: NodeProps) {
         Codice
         <input value={code} onChange={(e) => setCode(e.target.value)} maxLength={64} />
       </label>
+      {p.kind === 'pop' && (
+        <label>
+          Porte PON dell'OLT
+          <input type="number" min={1} max={256} value={ports} onChange={(e) => setPorts(e.target.value)} />
+        </label>
+      )}
       <label>
         Note
-        <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={3} maxLength={1000} />
+        <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} maxLength={1000} />
       </label>
       <div className="row end">
         <button
@@ -55,10 +64,22 @@ export function NodePanel({ node, routeCount, onSave, onDelete }: NodeProps) {
         >
           Elimina
         </button>
-        <button disabled={busy || !dirty} onClick={() => run(() => onSave({ code: code.trim() || null, notes: notes.trim() || null }))}>
+        <button
+          disabled={busy || !dirty}
+          onClick={() =>
+            run(() =>
+              onSave({
+                code: code.trim() || null,
+                notes: notes.trim() || null,
+                attributes: p.kind === 'pop' ? { ...p.attributes, pon_ports: Number(ports) || 16 } : p.attributes,
+              }),
+            )
+          }
+        >
           Salva
         </button>
       </div>
+      {children}
     </div>
   )
 }

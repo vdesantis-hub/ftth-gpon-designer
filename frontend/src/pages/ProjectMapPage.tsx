@@ -1,13 +1,15 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useParams } from 'react-router-dom'
+import type { Feature, LineString } from 'geojson'
 import { api, type FeatureCollection, type ImportResult, type Project } from '../api'
+import { AssignBuildings, BuildingPanel, CablePanel, SplittersSection } from '../components/FiberPanels'
 import Header from '../components/Header'
 import ImportDialog from '../components/ImportDialog'
 import NetworkMap from '../components/NetworkMap'
 import { NodePanel, RoutePanel } from '../components/SelectionPanel'
 import SummaryPanel from '../components/SummaryPanel'
 import Toolbar from '../components/Toolbar'
-import type { Coordinate, Network, NetworkSummary, NodeKind, Selection, Tool } from '../network'
+import type { Cables, Coordinate, Network, NetworkSummary, NodeKind, OltPorts, OpticalPath, Selection, SplitterInfo, Tool } from '../network'
 
 export default function ProjectMapPage() {
   const projectId = Number(useParams().id)
@@ -16,6 +18,10 @@ export default function ProjectMapPage() {
   const [footprints, setFootprints] = useState<FeatureCollection | null>(null)
   const [network, setNetwork] = useState<Network | null>(null)
   const [summary, setSummary] = useState<NetworkSummary | null>(null)
+  const [cables, setCables] = useState<Cables | null>(null)
+  const [splitters, setSplitters] = useState<SplitterInfo[]>([])
+  const [oltPorts, setOltPorts] = useState<OltPorts[]>([])
+  const [opticalPath, setOpticalPath] = useState<OpticalPath | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [importOpen, setImportOpen] = useState(false)
   const [lastImport, setLastImport] = useState<ImportResult | null>(null)
@@ -41,11 +47,20 @@ export default function ProjectMapPage() {
 
   useEffect(() => {
     let cancelled = false
-    Promise.all([api.network(projectId), api.networkSummary(projectId)])
-      .then(([n, s]) => {
+    Promise.all([
+      api.network(projectId),
+      api.networkSummary(projectId),
+      api.cables(projectId),
+      api.splitters(projectId),
+      api.oltPorts(projectId),
+    ])
+      .then(([n, s, c, sp, olt]) => {
         if (cancelled) return
         setNetwork(n)
         setSummary(s)
+        setCables(c)
+        setSplitters(sp)
+        setOltPorts(olt)
       })
       .catch((err: Error) => !cancelled && setError(err.message))
     return () => {
@@ -54,6 +69,34 @@ export default function ProjectMapPage() {
   }, [projectId, networkKey])
 
   const reloadNetwork = () => setNetworkKey((k) => k + 1)
+
+  const selectedBuildingId = selection?.type === 'building' ? selection.id : null
+  useEffect(() => {
+    if (selectedBuildingId === null) return
+    let cancelled = false
+    api
+      .opticalPath(projectId, selectedBuildingId)
+      .then((p) => !cancelled && setOpticalPath(p))
+      .catch((err: Error) => !cancelled && setError(err.message))
+    return () => {
+      cancelled = true
+      setOpticalPath(null)
+    }
+  }, [projectId, selectedBuildingId, networkKey, buildingsKey])
+
+  // Linee tratteggiate edificio → PTE assegnato.
+  const drops = useMemo<FeatureCollection | null>(() => {
+    if (!buildings || !network) return null
+    const ptes = new Map(network.nodes.features.map((f) => [f.properties.id, f.geometry.coordinates]))
+    const features: Feature<LineString>[] = []
+    for (const b of buildings.features) {
+      const pte = ptes.get(b.properties?.pte_node_id)
+      if (pte && b.geometry.type === 'Point') {
+        features.push({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: [b.geometry.coordinates, pte] } })
+      }
+    }
+    return { type: 'FeatureCollection', features }
+  }, [buildings, network])
 
   async function act(action: () => Promise<unknown>) {
     setError(null)
@@ -73,6 +116,10 @@ export default function ProjectMapPage() {
   const selectedRoute = useMemo(
     () => (selection?.type === 'route' ? network?.routes.features.find((f) => f.properties.id === selection.id) : undefined),
     [network, selection],
+  )
+  const selectedCable = useMemo(
+    () => (selection?.type === 'cable' ? cables?.features.find((f) => f.properties.id === selection.id) : undefined),
+    [cables, selection],
   )
   const nodeCode = (id: number | null) =>
     id === null ? null : (network?.nodes.features.find((f) => f.properties.id === id)?.properties.code ?? `#${id}`)
@@ -96,6 +143,12 @@ export default function ProjectMapPage() {
         if (!routeLaying) return
         const route = await api.createRoute(projectId, routeLaying, coordinates)
         setSelection({ type: 'route', id: route.properties.id })
+      }),
+    onCreateCable: (startNodeId: number, endNodeId: number) =>
+      act(async () => {
+        if (tool.type !== 'cable') return
+        const cable = await api.createCable(projectId, startNodeId, endNodeId, tool.fiberCount)
+        setSelection({ type: 'cable', id: cable.properties.id })
       }),
     onMoveNode: (id: number, coordinates: Coordinate) => act(() => api.updateNode(projectId, id, { coordinates })),
     onSelect: setSelection,
@@ -155,8 +208,34 @@ export default function ProjectMapPage() {
                       setSelection(null)
                     })
                   }
+                >
+                  <SplittersSection
+                    nodeId={selectedNode.properties.id}
+                    nodeKind={selectedNode.properties.kind}
+                    splitters={splitters}
+                    oltPorts={oltPorts}
+                    onAdd={(ratio) => act(() => api.createSplitter(projectId, selectedNode.properties.id, ratio))}
+                    onDelete={(id) => act(() => api.deleteSplitter(projectId, id))}
+                    onFeed={(id, source) =>
+                      act(() => (source ? api.setSplitterInput(projectId, id, source) : api.clearSplitterInput(projectId, id)))
+                    }
+                  />
+                </NodePanel>
+              )}
+              {selectedCable && (
+                <CablePanel
+                  key={`c${selectedCable.properties.id}-${networkKey}`}
+                  cable={selectedCable}
+                  onSave={(changes) => act(() => api.updateCable(projectId, selectedCable.properties.id, changes))}
+                  onDelete={() =>
+                    act(async () => {
+                      await api.deleteCable(projectId, selectedCable.properties.id)
+                      setSelection(null)
+                    })
+                  }
                 />
               )}
+              {selectedBuildingId !== null && <BuildingPanel path={opticalPath} />}
               {selectedRoute && (
                 <RoutePanel
                   key={`r${selectedRoute.properties.id}-${networkKey}`}
@@ -172,6 +251,19 @@ export default function ProjectMapPage() {
                 />
               )}
 
+              <AssignBuildings
+                onAssign={async (distance, replace) => {
+                  setError(null)
+                  try {
+                    const r = await api.assignBuildings(projectId, distance, replace)
+                    setBuildingsKey((k) => k + 1)
+                    return [`Assegnati ${r.assigned} edifici.`, ...r.warnings]
+                  } catch (err) {
+                    return [err instanceof Error ? err.message : 'Errore']
+                  }
+                }}
+              />
+
               <SummaryPanel summary={summary} />
             </>
           )}
@@ -180,6 +272,8 @@ export default function ProjectMapPage() {
           buildings={buildings}
           footprints={footprints}
           network={network}
+          cables={cables}
+          drops={drops}
           bbox={project?.bbox ?? null}
           tool={tool}
           selection={selection}

@@ -4,8 +4,8 @@ Web app interna per progettare reti FTTH GPON su mappa: dal POP/OLT fino al PTE,
 materiali calcolati dal disegno. Architettura e piano a fasi:
 [documento di progetto](https://claude.ai/artifact/9d3x7ThCgRJo8Hguj6QmAt).
 
-**Stato: fase 2 (infrastruttura e nodi)** — login, progetti, import di civici ed edifici, disegno di nodi
-(POP, armadi, muffole, PTE, pozzetti, pali) e tratte per tipo di posa con tubi e minitubi, riepilogo dei metri.
+**Stato: fase 3 (cavi, splitter e fibre)** — import di civici ed edifici, disegno di nodi e tratte con tubi,
+cavi ottici, splitter, assegnazione automatica delle fibre e percorso ottico di ogni edificio fino alla porta PON.
 
 | Parte | Tecnologia |
 | --- | --- |
@@ -81,3 +81,17 @@ ortofoto imposta `VITE_ORTHO_TILES` con un servizio di cui hai i diritti d'uso.
 - **Modifica**: con *Seleziona* clicca un nodo o una tratta per modificarne attributi, tubi e minitubi. Un nodo
   selezionato si può trascinare, e le tratte collegate lo seguono.
 - **Riepilogo**: metri per tipo di posa, metri di tubo per diametro e numero di nodi per tipo.
+
+## Rete ottica
+
+- **Cavi**: scegli il numero di fibre, clicca il nodo di partenza e quello di arrivo. Il cavo segue in automatico
+  la sequenza più corta di tratte agganciate ai nodi. Codici `CV-001`…, scorta e tipo di fibra modificabili.
+- **Splitter**: dal pannello di POP, armadio, muffola o PTE. Negli armadi e nei POP sono di primo livello, nei PTE
+  e nelle muffole di secondo; perdita predefinita 1:8 = 10,5 dB. Ogni splitter si alimenta da una porta PON
+  (primo livello) o dall'uscita di uno splitter di livello superiore: l'app assegna la prima fibra libera di ogni
+  cavo sul percorso più breve, e ogni cambio di cavo è una giunzione.
+- **Porte PON**: numero di porte dell'OLT nel pannello del POP (predefinito 16).
+- **Edifici → PTE**: assegna ogni edificio al PTE più vicino entro la distanza scelta, rispettando la capacità
+  (unità immobiliari ≤ uscite degli splitter del PTE).
+- **Percorso ottico**: clic su un edificio per vedere OLT, porta, cavi, fibre, giunzioni, splitter, lunghezza e
+  perdita degli splitter.

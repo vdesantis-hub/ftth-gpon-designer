@@ -10,7 +10,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session, selectinload
 
 from app.db import get_db
-from app.models import SRID, Duct, Node, Route, User
+from app.models import SRID, Cable, CableRoute, Duct, Node, Route, User
 from app.routers.projects import get_project_or_404
 from app.schemas import (
     DuctOut,
@@ -187,6 +187,14 @@ def update_node(
 @router.delete("/nodes/{node_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_node(project_id: int, node_id: int, _: User = Depends(get_current_user), db: Session = Depends(get_db)) -> None:
     node, _geo = _load_node(db, project_id, node_id)
+    cables = db.scalars(
+        select(Cable.code).where((Cable.start_node_id == node_id) | (Cable.end_node_id == node_id))
+    ).all()
+    if cables:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Il nodo è l'estremo dei cavi {', '.join(sorted(cables))}: eliminali prima",
+        )
     db.delete(node)
     db.commit()
 
@@ -249,6 +257,14 @@ def update_route(
 @router.delete("/routes/{route_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_route(project_id: int, route_id: int, _: User = Depends(get_current_user), db: Session = Depends(get_db)) -> None:
     route, _geo = _load_route(db, project_id, route_id)
+    cables = db.scalars(
+        select(Cable.code).join(CableRoute, CableRoute.cable_id == Cable.id).where(CableRoute.route_id == route_id)
+    ).all()
+    if cables:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Nella tratta passano i cavi {', '.join(sorted(set(cables)))}: eliminali prima",
+        )
     db.delete(route)
     db.commit()
 

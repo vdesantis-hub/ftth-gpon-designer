@@ -3,12 +3,12 @@ import type { GeoJSONSource, MapLayerMouseEvent, MapMouseEvent, StyleSpecificati
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 import type { FeatureCollection, LineString, Point } from 'geojson'
 import { useEffect, useRef, useState } from 'react'
-import type { BuildingProperties } from '../api'
 import {
   LAYING_COLORS,
   LAYING_LABELS,
   NODE_COLORS,
   NODE_LABELS,
+  type Cables,
   type Coordinate,
   type Network,
   type NodeKind,
@@ -48,10 +48,6 @@ function baseStyle(): StyleSpecification {
   return style
 }
 
-function escapeHtml(value: string): string {
-  return value.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!)
-}
-
 function matchExpression(colors: Record<string, string>, property: string, fallback: string) {
   return ['match', ['get', property], ...Object.entries(colors).flat(), fallback] as unknown as maplibregl.ExpressionSpecification
 }
@@ -60,26 +56,32 @@ interface Props {
   buildings: FeatureCollection | null
   footprints: FeatureCollection | null
   network: Network | null
+  cables: Cables | null
+  drops: FeatureCollection | null
   bbox: [number, number, number, number] | null
   tool: Tool
   selection: Selection
   onCreateNode: (kind: NodeKind, coordinates: Coordinate) => void
   onCreateRoute: (coordinates: Coordinate[]) => void
+  onCreateCable: (startNodeId: number, endNodeId: number) => void
   onMoveNode: (id: number, coordinates: Coordinate) => void
   onSelect: (selection: Selection) => void
   onCancelTool: () => void
 }
 
 export default function NetworkMap(props: Props) {
-  const { buildings, footprints, network, bbox, tool, selection } = props
+  const { buildings, footprints, network, cables, drops, bbox, tool, selection } = props
   const container = useRef<HTMLDivElement>(null)
   const map = useRef<maplibregl.Map | null>(null)
   const [ready, setReady] = useState(false)
   const [ortho, setOrtho] = useState(false)
   const [draftCount, setDraftCount] = useState(0)
+  const [cableStartState, setCableStart] = useState<{ tool: Tool; code: string } | null>(null)
+  // L'inizio del cavo vale solo per lo strumento con cui è stato scelto.
+  const cableStart = cableStartState?.tool === tool ? cableStartState.code : null
 
   // Valori letti dai gestori di eventi registrati una sola volta.
-  const live = useRef({ props, draft: [] as Coordinate[], network })
+  const live = useRef({ props, draft: [] as Coordinate[], network, cableStart: null as number | null })
   useEffect(() => {
     live.current.props = props
     live.current.network = network
@@ -158,6 +160,8 @@ export default function NetworkMap(props: Props) {
       m.addSource('buildings', { type: 'geojson', data: EMPTY })
       m.addSource('routes', { type: 'geojson', data: EMPTY, promoteId: 'id' })
       m.addSource('nodes', { type: 'geojson', data: EMPTY, promoteId: 'id' })
+      m.addSource('cables', { type: 'geojson', data: EMPTY })
+      m.addSource('drops', { type: 'geojson', data: EMPTY })
       m.addSource('draft', { type: 'geojson', data: EMPTY })
       m.addSource('snap', { type: 'geojson', data: EMPTY })
 
@@ -183,12 +187,45 @@ export default function NetworkMap(props: Props) {
         layout: { 'line-cap': 'round', 'line-join': 'round' },
       })
       m.addLayer({
+        id: 'drops',
+        type: 'line',
+        source: 'drops',
+        paint: { 'line-color': '#e64980', 'line-width': 1, 'line-dasharray': [2, 2], 'line-opacity': 0.8 },
+      })
+      m.addLayer({
+        id: 'cables-selected',
+        type: 'line',
+        source: 'cables',
+        filter: ['==', ['get', 'id'], -1],
+        paint: { 'line-color': '#fab005', 'line-width': 8, 'line-opacity': 0.7, 'line-offset': 5 },
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+      })
+      m.addLayer({
+        id: 'cables',
+        type: 'line',
+        source: 'cables',
+        // Spostato di lato per restare visibile sopra la tratta che lo ospita.
+        paint: {
+          'line-color': '#212529',
+          'line-width': ['interpolate', ['linear'], ['get', 'fiber_count'], 12, 1.5, 144, 3],
+          'line-offset': 5,
+        },
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+      })
+      m.addLayer({
+        id: 'buildings-selected',
+        type: 'circle',
+        source: 'buildings',
+        filter: ['==', ['get', 'id'], -1],
+        paint: { 'circle-radius': 12, 'circle-color': 'rgba(0,0,0,0)', 'circle-stroke-color': '#fab005', 'circle-stroke-width': 3 },
+      })
+      m.addLayer({
         id: 'buildings',
         type: 'circle',
         source: 'buildings',
         paint: {
           'circle-radius': ['interpolate', ['linear'], ['get', 'units'], 0, 2.5, 1, 3.5, 10, 6, 50, 10],
-          'circle-color': ['case', ['==', ['get', 'units'], 0], '#9aa5b1', '#e64980'],
+          'circle-color': ['case', ['==', ['get', 'pte_node_id'], null], '#9aa5b1', '#e64980'],
           'circle-stroke-color': '#ffffff',
           'circle-stroke-width': 1,
         },
@@ -238,23 +275,35 @@ export default function NetworkMap(props: Props) {
         setDraft([...live.current.draft, coord])
         return
       }
-      const hit = m.queryRenderedFeatures(
-        [
-          [e.point.x - 4, e.point.y - 4],
-          [e.point.x + 4, e.point.y + 4],
-        ],
-        { layers: ['nodes', 'routes', 'buildings'] },
-      )[0]
-      if (!hit) return live.current.props.onSelect(null)
-      if (hit.layer.id === 'nodes') return live.current.props.onSelect({ type: 'node', id: Number(hit.properties.id) })
-      if (hit.layer.id === 'routes') return live.current.props.onSelect({ type: 'route', id: Number(hit.properties.id) })
-      const p = hit.properties as BuildingProperties
-      const address = [p.address, p.house_number].filter(Boolean).join(' ') || 'Indirizzo non indicato'
-      const kind = p.kind ? `<br>Tipo: ${escapeHtml(String(p.kind))}` : ''
-      new maplibregl.Popup()
-        .setLngLat((hit.geometry as Point).coordinates as Coordinate)
-        .setHTML(`<strong>${escapeHtml(address)}</strong><br>Unità immobiliari: ${Number(p.units)}${kind}`)
-        .addTo(m)
+      const box: [maplibregl.PointLike, maplibregl.PointLike] = [
+        [e.point.x - 5, e.point.y - 5],
+        [e.point.x + 5, e.point.y + 5],
+      ]
+      if (t.type === 'cable') {
+        const node = m.queryRenderedFeatures(box, { layers: ['nodes'] })[0]
+        if (!node) return
+        const id = Number(node.properties.id)
+        const start = live.current.cableStart
+        if (start === null) {
+          live.current.cableStart = id
+          setCableStart({ tool: t, code: String(node.properties.code ?? id) })
+          showSnap((node.geometry as Point).coordinates as Coordinate)
+        } else if (start !== id) {
+          live.current.cableStart = null
+          setCableStart(null)
+          showSnap(null)
+          live.current.props.onCreateCable(start, id)
+        }
+        return
+      }
+      const hit = m.queryRenderedFeatures(box, { layers: ['nodes', 'cables', 'routes', 'buildings'] })[0]
+      const select = live.current.props.onSelect
+      if (!hit) return select(null)
+      const id = Number(hit.properties.id)
+      if (hit.layer.id === 'nodes') return select({ type: 'node', id })
+      if (hit.layer.id === 'cables') return select({ type: 'cable', id })
+      if (hit.layer.id === 'routes') return select({ type: 'route', id })
+      select({ type: 'building', id })
     })
 
     m.on('dblclick', (e) => {
@@ -291,7 +340,11 @@ export default function NetworkMap(props: Props) {
         canvas.style.cursor = 'crosshair'
         return
       }
-      const over = m.queryRenderedFeatures(e.point, { layers: ['nodes', 'routes', 'buildings'] }).length > 0
+      if (t.type === 'cable') {
+        canvas.style.cursor = m.queryRenderedFeatures(e.point, { layers: ['nodes'] }).length ? 'pointer' : 'crosshair'
+        return
+      }
+      const over = m.queryRenderedFeatures(e.point, { layers: ['nodes', 'cables', 'routes', 'buildings'] }).length > 0
       canvas.style.cursor = over ? 'pointer' : ''
     })
 
@@ -317,7 +370,11 @@ export default function NetworkMap(props: Props) {
       if (live.current.props.tool.type === 'select') return
       if ((ev.target as HTMLElement)?.closest?.('input, textarea, select')) return
       if (ev.key === 'Escape') {
-        if (live.current.draft.length) {
+        if (live.current.cableStart !== null) {
+          live.current.cableStart = null
+          setCableStart(null)
+          showSnap(null)
+        } else if (live.current.draft.length) {
           setDraft([])
           showSnap(null)
         } else {
@@ -345,6 +402,7 @@ export default function NetworkMap(props: Props) {
     if (!ready) return
     const m = map.current!
     live.current.draft = []
+    live.current.cableStart = null
     ;(m.getSource('draft') as GeoJSONSource).setData(EMPTY)
     ;(m.getSource('snap') as GeoJSONSource).setData(EMPTY)
     m.getCanvas().style.cursor = tool.type === 'select' ? '' : 'crosshair'
@@ -370,10 +428,22 @@ export default function NetworkMap(props: Props) {
 
   useEffect(() => {
     if (!ready) return
+    ;(map.current!.getSource('cables') as GeoJSONSource).setData(cables ?? EMPTY)
+  }, [ready, cables])
+
+  useEffect(() => {
+    if (!ready) return
+    ;(map.current!.getSource('drops') as GeoJSONSource).setData(drops ?? EMPTY)
+  }, [ready, drops])
+
+  useEffect(() => {
+    if (!ready) return
     const m = map.current!
     const nodeId = selection?.type === 'node' ? selection.id : -1
     const routeId = selection?.type === 'route' ? selection.id : -1
     m.setFilter('routes-selected', ['==', ['get', 'id'], routeId])
+    m.setFilter('cables-selected', ['==', ['get', 'id'], selection?.type === 'cable' ? selection.id : -1])
+    m.setFilter('buildings-selected', ['==', ['get', 'id'], selection?.type === 'building' ? selection.id : -1])
     m.setPaintProperty('nodes', 'circle-stroke-color', ['case', ['==', ['get', 'id'], nodeId], '#fab005', '#ffffff'])
     m.setPaintProperty('nodes', 'circle-stroke-width', ['case', ['==', ['get', 'id'], nodeId], 4, 2])
   }, [ready, selection])
@@ -401,6 +471,10 @@ export default function NetworkMap(props: Props) {
       draftCount === 0
         ? `${LAYING_LABELS[tool.laying]}: clic per il primo punto. Gli estremi si agganciano ai nodi vicini.`
         : 'Clic per aggiungere punti, doppio clic o Invio per finire, Backspace annulla un punto, Esc annulla.'
+  if (tool.type === 'cable')
+    hint = cableStart
+      ? `Cavo da ${cableStart}: clic sul nodo di arrivo. Il percorso segue le tratte più corte. Esc annulla.`
+      : `Cavo da ${tool.fiberCount} fibre: clic sul nodo di partenza.`
   if (tool.type === 'select' && selection?.type === 'node') hint = 'Trascina il nodo selezionato per spostarlo.'
 
   return (

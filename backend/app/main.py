@@ -2,7 +2,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import get_settings
-from app.routers import auth, buildings, network, projects
+from app.routers import auth, buildings, fiber, network, projects
 
 app = FastAPI(
     title="FTTH GPON Designer",
@@ -24,6 +24,7 @@ app.include_router(auth.router)
 app.include_router(projects.router)
 app.include_router(buildings.router)
 app.include_router(network.router)
+app.include_router(fiber.router)
 
 
 @app.get("/api/health")
