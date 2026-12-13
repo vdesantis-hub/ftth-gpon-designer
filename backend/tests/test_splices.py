@@ -22,10 +22,11 @@ def _url(net, path):  # noqa: F811
 def test_color_code():
     from app.services.splices import fiber_info
 
-    assert fiber_info(1)["color"] == "rosso" and fiber_info(1)["tube_color"] == "rosso"
-    assert fiber_info(5)["color"] == "bianco" and fiber_info(12)["color"] == "rosa"
+    # TIA/EIA-598
+    assert fiber_info(1)["color"] == "blu" and fiber_info(1)["tube_color"] == "blu"
+    assert fiber_info(2)["color"] == "arancione" and fiber_info(5)["color"] == "grigio" and fiber_info(12)["color"] == "acqua"
     f13 = fiber_info(13)
-    assert f13["tube"] == 2 and f13["tube_color"] == "verde" and f13["color"] == "rosso"
+    assert f13["tube"] == 2 and f13["tube_color"] == "arancione" and f13["color"] == "blu"
 
 
 def test_automatic_splices_fill_trays(client, net):  # noqa: F811
@@ -38,7 +39,7 @@ def test_automatic_splices_fill_trays(client, net):  # noqa: F811
     s = plan["splices"][0]
     assert s["kind"] == "auto" and s["tray_id"] is None
     assert {s["a"]["cable_code"], s["b"]["cable_code"]} == {"CV-001", "CV-002"}
-    assert s["a"]["fiber"] == 1 and s["a"]["color"] == "rosso"
+    assert s["a"]["fiber"] == 1 and s["a"]["color"] == "blu"
     assert {c["code"] for c in plan["cables"]} == {"CV-001", "CV-002"}
     cv1 = next(c for c in plan["cables"] if c["code"] == "CV-001")
     assert cv1["toward"] == "POP-001" and cv1["fibers"][0]["status"] == "giuntata" and cv1["fibers"][1]["status"] == "libera"
@@ -64,7 +65,7 @@ def test_manual_splices(client, net):  # noqa: F811
     plan = _post(client, h, _url(net, f"/nodes/{z}/splices"), {"a": {"cable_id": c1, "fiber": 5}, "b": {"cable_id": c2, "fiber": 7}, "notes": "passante"})
     manual = next(s for s in plan["splices"] if s["kind"] == "manuale")
     assert manual["tray_number"] == 1 and manual["position"] == 2 and manual["notes"] == "passante"
-    assert manual["a"]["color"] == "bianco"
+    assert manual["a"]["color"] == "grigio"
 
     def bad(a, b, code=409):
         r = client.post(_url(net, f"/nodes/{z}/splices"), json={"a": a, "b": b}, headers=h)
@@ -138,4 +139,4 @@ def test_capacity_and_excel(client, net):  # noqa: F811
     assert r.status_code == 200 and 'giunzioni_PZ-001.xlsx' in r.headers["content-disposition"]
     ws = load_workbook(io.BytesIO(r.content)).active
     assert ws["A4"].value == "Cartella"
-    assert ws["A5"].value == 1 and ws["B5"].value == 6 and ws["F5"].value == "F1 rosso"
+    assert ws["A5"].value == 1 and ws["B5"].value == 6 and ws["F5"].value == "F1 blu"

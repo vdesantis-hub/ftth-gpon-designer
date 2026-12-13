@@ -107,8 +107,8 @@ Dal pannello di un nodo, pulsante **Cartelle e giunzioni**:
   nodo, e sistemate nella prima posizione libera. Spariscono da sole se il percorso cambia.
 - **Giunzioni a mano**: fibra di un cavo con fibra di un altro (o dello stesso) cavo che arriva nel nodo, per esempio
   fibre passanti o di scorta. Le fibre giuntate a mano non vengono più usate per nuovi percorsi.
-- Fibre e tubetti con il **codice colori europeo** (12 colori, 12 fibre per tubetto): rosso, verde, blu, giallo,
-  bianco, grigio, marrone, viola, turchese, nero, arancione, rosa.
+- Fibre e tubetti con il **codice colori TIA/EIA-598** (12 colori, 12 fibre per tubetto): blu, arancione, verde,
+  marrone, grigio, bianco, rosso, nero, giallo, viola, rosa, acqua.
 - **Piano di giunzione** del nodo in Excel; la distinta del progetto ha anche il foglio "Giunzioni" con tutti i nodi
   e conta le cartelle per capienza.
 

@@ -12,20 +12,20 @@ from app.models import Cable, LinkFiber, Node, Splice, SpliceTray
 TRAY_CAPACITIES = (6, 12, 24)
 FIBERS_PER_TUBE = 12
 
-# Codice colori europeo (IEC 60304 / DIN VDE 0888), uguale per fibre e tubetti.
+# Codice colori TIA/EIA-598, uguale per fibre e tubetti.
 COLORS = [
-    ("rosso", "#e03131"),
-    ("verde", "#2f9e44"),
     ("blu", "#1c7ed6"),
-    ("giallo", "#fcc419"),
-    ("bianco", "#ffffff"),
-    ("grigio", "#868e96"),
-    ("marrone", "#8b5a2b"),
-    ("viola", "#7048e8"),
-    ("turchese", "#22b8cf"),
-    ("nero", "#212529"),
     ("arancione", "#fd7e14"),
+    ("verde", "#2f9e44"),
+    ("marrone", "#8b5a2b"),
+    ("grigio", "#868e96"),
+    ("bianco", "#ffffff"),
+    ("rosso", "#e03131"),
+    ("nero", "#212529"),
+    ("giallo", "#fcc419"),
+    ("viola", "#7048e8"),
     ("rosa", "#f783ac"),
+    ("acqua", "#22b8cf"),
 ]
 
 End = tuple[int, int]  # (cable_id, fiber)
