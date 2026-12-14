@@ -225,7 +225,9 @@ function stepText(step: PathStep): string {
     case 'splitter':
       return `Splitter 1:${step.ratio} in ${step.node_code} (${step.loss_db.toLocaleString("it-IT")} dB)${step.output ? ` · uscita ${step.output}` : ''}`
     case 'drop':
-      return `Collegamento d'utente dal ${step.pte_code} · ${step.length_m !== null ? formatMeters(step.length_m) : '?'}`
+      return step.cable_code
+        ? `Cavo drop ${step.cable_code} · ${step.pte_code} → ${step.ont_code} · ${step.length_m !== null ? formatMeters(step.length_m) : '?'}`
+        : `Collegamento d'utente dal ${step.pte_code} · ${step.length_m !== null ? formatMeters(step.length_m) : '?'} in linea d'aria`
     case 'building':
       return `${step.address ?? 'Edificio'} · ${step.units} UI`
   }

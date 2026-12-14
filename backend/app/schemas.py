@@ -273,6 +273,8 @@ class DesignRules(BaseModel):
     margin_db: float = Field(default=3.0, ge=0, le=20)
     max_ratio_per_pon: int = Field(default=64, ge=2, le=256)
     max_drop_m: float = Field(default=200, gt=0, le=5000)
+    # Un edificio usa il cavo drop verso un ONT entro questa distanza, al posto della distanza in linea d'aria.
+    ont_radius_m: float = Field(default=50, ge=1, le=500)
     level1_ratio: SplitterRatio = 8
     level2_ratio: SplitterRatio = 8
     cable_fill_warning: float = Field(default=0.9, gt=0, le=1)

@@ -225,6 +225,9 @@ Dal pannello di un nodo, pulsante **Cartelle, giunzioni e ODF**:
   della fibra (0,35 dB/km), giunzione (0,1 dB), connettore (0,5 dB), connettori fissi e per splitter, margine
   (3 dB), rapporto massimo per porta PON, distanza massima edificio-PTE, splitter predefiniti 1:8 + 1:8.
 - **Budget ottico** per edificio: fibra + giunzioni + connettori + splitter + margine, confrontato con il budget.
+  Il tratto finale è il cavo drop dal PTE dell'edificio all'ONT, se c'è un ONT entro il raggio scelto nelle regole
+  (predefinito 50 m) collegato da un cavo drop a quel PTE; altrimenti è la distanza in linea d'aria edificio-PTE.
+  I valori di attenuazione predefiniti sono indicativi: confermali sui datasheet nelle Regole di progetto.
   In mappa gli edifici sono verdi (entro budget), rossi (fuori budget), arancioni (percorso incompleto) o grigi
   (senza PTE).
 - **Controlli**: edifici senza PTE o fuori budget, splitter non alimentati, rapporto per porta PON oltre il massimo,

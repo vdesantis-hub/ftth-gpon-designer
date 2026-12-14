@@ -139,7 +139,7 @@ export type PathStep =
   | { type: 'fiber'; cable_code: string; fiber: number; from_code: string | null; to_code: string | null; length_m: number }
   | { type: 'splice'; node_code: string | null }
   | { type: 'splitter'; node_code: string | null; ratio: number; level: number; loss_db: number; output: number | null }
-  | { type: 'drop'; pte_code: string | null; length_m: number | null }
+  | { type: 'drop'; pte_code: string | null; length_m: number | null; cable_code?: string; ont_code?: string }
   | { type: 'building'; address: string | null; units: number }
 
 export interface OpticalPath {
@@ -148,6 +148,7 @@ export interface OpticalPath {
   units: number
   pte_code: string | null
   drop_length_m: number | null
+  ont_code: string | null
   steps: PathStep[]
   fiber_length_m: number
   total_length_m: number
@@ -189,6 +190,7 @@ export interface DesignRules {
   margin_db: number
   max_ratio_per_pon: number
   max_drop_m: number
+  ont_radius_m: number
   level1_ratio: number
   level2_ratio: number
   cable_fill_warning: number

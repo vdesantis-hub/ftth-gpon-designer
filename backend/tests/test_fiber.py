@@ -187,3 +187,38 @@ def test_drop_cable_to_ont(client, net):
     assert r.status_code == 422
     items = {r["item"] for r in client.get(f"{base}/bom", headers=h).json()}
     assert {"Cavo drop 1 fibra G.657A2", "Cavo drop 2 fibre G.657A2", "ONT (cliente)"} <= items
+
+
+def test_building_uses_drop_cable_to_nearby_ont(client, net):
+    h, base, ids = net["h"], net["base"], net["ids"]
+    _cable(client, net, "P", "A", fibers=24)
+    _cable(client, net, "A", "T1", fibers=12)
+    l1 = _splitter(client, net, "A")
+    t1 = _splitter(client, net, "T1")
+    _feed(client, net, l1["id"], {"olt": {"node_id": ids["P"], "port": 1}})
+    _feed(client, net, t1["id"], {"splitter": {"splitter_id": l1["id"], "output": 1}})
+    home = (T1[0] + 0.0003, T1[1])
+    fc = {"type": "FeatureCollection", "features": [{"type": "Feature", "geometry": {"type": "Point", "coordinates": home}, "properties": {"ui": 1}}]}
+    client.post(f"{base}/buildings/import", files={"file": ("b.geojson", json.dumps(fc).encode())}, headers=h)
+    _post(client, h, f"{base}/buildings/assign-pte", {"max_distance_m": 100}, expected=200)
+    before = client.get(f"{base}/optical-paths", headers=h).json()[0]
+    assert before["drop_length_m"] == pytest.approx(25, abs=2) and before["ont_code"] is None
+
+    # ONT a casa del cliente, raggiunto da un drop aereo che fa una deviazione (circa 25 + 2×33 m).
+    ont = _post(client, h, f"{base}/nodes", {"kind": "ont", "coordinates": (home[0], home[1] + 0.00005)})
+    net["ids"]["U"] = ont["id"]
+    _post(client, h, f"{base}/routes", {"laying": "aereo", "coordinates": [T1, (T1[0], T1[1] + 0.0003), (home[0], home[1] + 0.0003), (home[0], home[1] + 0.00005)]})
+    drop = _cable(client, net, "T1", "U", fibers=1)
+    after = client.get(f"{base}/optical-paths", headers=h).json()[0]
+    assert after["ont_code"] == ont["properties"]["code"]
+    assert after["drop_length_m"] > 60
+    assert after["total_length_m"] > before["total_length_m"] + 30
+    assert after["budget"]["fiber_db"] >= before["budget"]["fiber_db"]
+    detail = client.get(f"{base}/buildings/{after['building_id']}/optical-path", headers=h).json()
+    step = next(s for s in detail["steps"] if s["type"] == "drop")
+    assert step["cable_code"] == drop["properties"]["code"] and step["ont_code"] == ont["properties"]["code"]
+
+    # Con un raggio più piccolo della distanza edificio-ONT torna alla distanza in linea d'aria.
+    rules = client.get(f"{base}/rules", headers=h).json()
+    client.put(f"{base}/rules", json={**rules, "ont_radius_m": 2}, headers=h)
+    assert client.get(f"{base}/optical-paths", headers=h).json()[0]["ont_code"] is None

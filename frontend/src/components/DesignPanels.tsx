@@ -80,6 +80,7 @@ const FIELDS: { key: keyof DesignRules; label: string; step?: number; unit?: str
   { key: 'margin_db', label: 'Margine di sicurezza', step: 0.5, unit: 'dB' },
   { key: 'max_ratio_per_pon', label: 'Rapporto massimo per porta PON (1:N)', step: 1 },
   { key: 'max_drop_m', label: "Distanza massima edificio-PTE", step: 10, unit: 'm' },
+  { key: 'ont_radius_m', label: "Raggio per collegare l'edificio al suo ONT (usa il cavo drop)", step: 5, unit: 'm' },
   { key: 'cable_fill_warning', label: 'Avviso riempimento cavo (0-1)', step: 0.05 },
 ]
 

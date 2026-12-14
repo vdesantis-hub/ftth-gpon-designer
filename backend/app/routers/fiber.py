@@ -5,7 +5,7 @@ import json
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 
 from app.db import get_db
 from app.models import Building, Cable, CableRoute, Link, LinkFiber, Node, Project, Route, Splitter, User
@@ -393,14 +393,53 @@ def assign_buildings(
     return AssignBuildingsOut(assigned=len(assigned), unassigned=unassigned, warnings=warnings)
 
 
-def _building_path(db: Session, building: Building, codes: dict[int, str]) -> dict:
+def ont_drops(db: Session, project_id: int, radius_m: float, building_id: int | None = None) -> dict[int, dict]:
+    """Per ogni edificio, il cavo drop dal suo PTE verso l'ONT più vicino entro radius_m.
+
+    Il cavo può arrivare all'ONT direttamente dal PTE assegnato all'edificio; altri ONT vicini sono ignorati."""
+    ont = aliased(Node)
+    query = (
+        select(Building.id, Building.pte_node_id, ont.id, ont.code)
+        .join(ont, (ont.project_id == Building.project_id) & (ont.kind == "ont"))
+        .where(
+            Building.project_id == project_id,
+            Building.pte_node_id.is_not(None),
+            func.ST_DWithin(func.Geography(Building.location), func.Geography(ont.location), radius_m),
+        )
+        .order_by(Building.id, func.ST_Distance(func.Geography(Building.location), func.Geography(ont.location)))
+    )
+    if building_id is not None:
+        query = query.where(Building.id == building_id)
+    pairs = db.execute(query).all()
+    if not pairs:
+        return {}
+    ont_ids = {p[2] for p in pairs}
+    cables = db.scalars(
+        select(Cable).where(Cable.project_id == project_id, Cable.start_node_id.in_(ont_ids) | Cable.end_node_id.in_(ont_ids))
+    ).all()
+    by_pair = {}
+    for c in cables:
+        for a, b in ((c.start_node_id, c.end_node_id), (c.end_node_id, c.start_node_id)):
+            by_pair.setdefault((a, b), c)
+    result: dict[int, dict] = {}
+    for bid, pte_id, ont_id, ont_code in pairs:
+        cable = by_pair.get((pte_id, ont_id))
+        if bid in result or cable is None:
+            continue
+        result[bid] = {"ont_code": ont_code, "cable_code": cable.code, "length_m": round(cable_length(db, cable), 1)}
+    return result
+
+
+def _building_path(db: Session, building: Building, codes: dict[int, str], drop_cable: dict | None = None) -> dict:
+    drop_length = drop_cable["length_m"] if drop_cable else building.drop_length_m
     result = {
         "building_id": building.id,
         "address": " ".join(x for x in (building.address, building.house_number) if x) or None,
         "units": building.units,
         "pte_node_id": building.pte_node_id,
         "pte_code": codes.get(building.pte_node_id) if building.pte_node_id else None,
-        "drop_length_m": round(building.drop_length_m, 1) if building.drop_length_m is not None else None,
+        "drop_length_m": round(drop_length, 1) if drop_length is not None else None,
+        "ont_code": drop_cable["ont_code"] if drop_cable else None,
         "steps": [],
         "fiber_length_m": 0.0,
         "total_length_m": 0.0,
@@ -419,9 +458,12 @@ def _building_path(db: Session, building: Building, codes: dict[int, str]) -> di
         result["problems"].append(f"Il PTE {result['pte_code']} non ha splitter.")
         return result
     chain = splitter_chain_path(db, (fed or splitters)[0], codes)
-    drop = building.drop_length_m or 0.0
+    drop = drop_length or 0.0
+    drop_step = {"type": "drop", "pte_code": result["pte_code"], "length_m": result["drop_length_m"]}
+    if drop_cable:
+        drop_step |= {"cable_code": drop_cable["cable_code"], "ont_code": drop_cable["ont_code"]}
     steps = chain["steps"] + [
-        {"type": "drop", "pte_code": result["pte_code"], "length_m": result["drop_length_m"]},
+        drop_step,
         {"type": "building", "address": result["address"], "units": building.units},
     ]
     olt = next((s for s in steps if s["type"] == "olt"), None)
@@ -445,8 +487,10 @@ def building_optical_path(
     building = db.get(Building, building_id)
     if building is None or building.project_id != project_id:
         raise HTTPException(status_code=404, detail="Edificio non trovato")
-    path = _building_path(db, building, node_codes(db, project_id))
-    path["budget"] = compute_budget(path, project_rules(db.get(Project, project_id)))
+    rules = project_rules(db.get(Project, project_id))
+    drops = ont_drops(db, project_id, rules.ont_radius_m, building.id)
+    path = _building_path(db, building, node_codes(db, project_id), drops.get(building.id))
+    path["budget"] = compute_budget(path, rules)
     return path
 
 
@@ -461,9 +505,10 @@ def all_building_paths(db: Session, project_id: int) -> list[dict]:
     project = get_project_or_404(project_id, db)
     rules = project_rules(project)
     codes = node_codes(db, project_id)
+    drops = ont_drops(db, project_id, rules.ont_radius_m)
     paths = []
     for b in db.scalars(select(Building).where(Building.project_id == project_id).order_by(Building.id)):
-        path = _building_path(db, b, codes)
+        path = _building_path(db, b, codes, drops.get(b.id))
         path["budget"] = compute_budget(path, rules)
         paths.append(path)
     return paths
