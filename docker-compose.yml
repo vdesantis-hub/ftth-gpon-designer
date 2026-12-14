@@ -20,6 +20,7 @@ services:
       DATABASE_URL: postgresql+psycopg://ftth:${DB_PASSWORD}@db:5432/ftth
       SECRET_KEY: ${SECRET_KEY:?Imposta SECRET_KEY nel file .env}
       BASEMAP_TILES: ${BASEMAP_TILES:-}
+      GOOGLE_MAPS_API_KEY: ${GOOGLE_MAPS_API_KEY:-}
       ORTHO_TILES_URL: ${VITE_ORTHO_TILES:-}
       ORTHO_ATTRIBUTION: ${VITE_ORTHO_ATTRIBUTION:-}
       TILE_CACHE_DIR: /cache/tessere

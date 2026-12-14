@@ -13,7 +13,7 @@ const SECTIONS: { id: DocSection; label: string }[] = [
   { id: 'controlli', label: 'Controlli (errori e avvisi)' },
 ]
 
-const BACKGROUNDS: Record<PdfBackground, string> = { mappa: 'Mappa OpenStreetMap', ortofoto: 'Ortofoto', nessuno: 'Nessuno' }
+const BACKGROUNDS: Record<PdfBackground, string> = { mappa: 'Mappa OpenStreetMap', google: 'Satellite Google', ortofoto: 'Ortofoto', nessuno: 'Nessuno' }
 
 function loadHeader(projectName: string): DocHeader {
   const empty: DocHeader = { azienda: '', titolo: '', sottotitolo: '', redatto_da: '', revisione: '', note: '', logo: null }

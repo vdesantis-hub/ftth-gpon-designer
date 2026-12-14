@@ -3,6 +3,7 @@ import type { GeoJSONSource, MapLayerMouseEvent, MapMouseEvent, StyleSpecificati
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 import type { FeatureCollection, LineString, Point } from 'geojson'
 import { useEffect, useRef, useState } from 'react'
+import { api, tokenStore } from '../api'
 import {
   BUDGET_COLORS,
   LAYING_COLORS,
@@ -80,7 +81,9 @@ export default function NetworkMap(props: Props) {
   const container = useRef<HTMLDivElement>(null)
   const map = useRef<maplibregl.Map | null>(null)
   const [ready, setReady] = useState(false)
-  const [ortho, setOrtho] = useState(false)
+  const [base, setBase] = useState<'mappa' | 'google' | 'ortofoto'>('mappa')
+  const [googleEnabled, setGoogleEnabled] = useState(false)
+  const [googleCopyright, setGoogleCopyright] = useState('')
   const [draftCount, setDraftCount] = useState(0)
   const [cableStartState, setCableStart] = useState<{ tool: Tool; code: string } | null>(null)
   // L'inizio del cavo vale solo per lo strumento con cui è stato scelto.
@@ -100,6 +103,9 @@ export default function NetworkMap(props: Props) {
       center: ITALY_CENTER,
       zoom: 5,
       doubleClickZoom: false,
+      // Le tessere servite dall'app (satellite Google) richiedono il login.
+      transformRequest: (url) =>
+        url.startsWith(`${window.location.origin}/api/`) ? { url, headers: { Authorization: `Bearer ${tokenStore.get() ?? ''}` } } : { url },
     })
     m.addControl(new maplibregl.NavigationControl(), 'top-right')
     m.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-left')
@@ -501,9 +507,52 @@ export default function NetworkMap(props: Props) {
   }, [ready, area])
 
   useEffect(() => {
-    if (!ready || !ORTHO_TILES) return
-    map.current!.setLayoutProperty('ortho', 'visibility', ortho ? 'visible' : 'none')
-  }, [ready, ortho])
+    let cancelled = false
+    api.mapOptions().then((o) => !cancelled && setGoogleEnabled(o.google), () => undefined)
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!ready || !googleEnabled) return
+    const m = map.current!
+    if (m.getSource('google')) return
+    m.addSource('google', {
+      type: 'raster',
+      tiles: [`${window.location.origin}/api/maps/google/{z}/{x}/{y}`],
+      tileSize: 256,
+      maxzoom: 22,
+    })
+    m.addLayer({ id: 'google', type: 'raster', source: 'google', layout: { visibility: 'none' } }, 'area-fill')
+  }, [ready, googleEnabled])
+
+  useEffect(() => {
+    if (!ready) return
+    const m = map.current!
+    // OpenStreetMap si nasconde sotto gli altri sfondi: niente tessere inutili né attribuzioni sbagliate.
+    m.setLayoutProperty('osm', 'visibility', base === 'mappa' ? 'visible' : 'none')
+    if (m.getLayer('ortho')) m.setLayoutProperty('ortho', 'visibility', base === 'ortofoto' ? 'visible' : 'none')
+    if (m.getLayer('google')) m.setLayoutProperty('google', 'visibility', base === 'google' ? 'visible' : 'none')
+    if (base !== 'google') return
+    // Attribuzione di Google per l'area visibile, aggiornata a ogni spostamento.
+    let timer: number | undefined
+    const update = () => {
+      window.clearTimeout(timer)
+      timer = window.setTimeout(() => {
+        const b = m.getBounds()
+        api
+          .googleAttribution(Math.round(m.getZoom()), b.getNorth(), b.getSouth(), b.getEast(), b.getWest())
+          .then((a) => setGoogleCopyright(a.copyright), () => undefined)
+      }, 300)
+    }
+    update()
+    m.on('moveend', update)
+    return () => {
+      window.clearTimeout(timer)
+      m.off('moveend', update)
+    }
+  }, [ready, base, googleEnabled])
 
   let hint: string | null = null
   if (tool.type === 'node') hint = `Clic sulla mappa per posizionare: ${NODE_LABELS[tool.kind]}. Esc per uscire.`
@@ -527,14 +576,29 @@ export default function NetworkMap(props: Props) {
     <div className="map-wrap">
       <div ref={container} className="map" />
       {hint && <div className="map-hint">{hint}</div>}
-      {ORTHO_TILES && (
+      {(ORTHO_TILES || googleEnabled) && (
         <div className="map-toggle">
-          <button className={ortho ? 'secondary' : ''} onClick={() => setOrtho(false)}>
+          <button className={base === 'mappa' ? '' : 'secondary'} onClick={() => setBase('mappa')}>
             Mappa
           </button>
-          <button className={ortho ? '' : 'secondary'} onClick={() => setOrtho(true)}>
-            Ortofoto
-          </button>
+          {googleEnabled && (
+            <button className={base === 'google' ? '' : 'secondary'} onClick={() => setBase('google')}>
+              Satellite Google
+            </button>
+          )}
+          {ORTHO_TILES && (
+            <button className={base === 'ortofoto' ? '' : 'secondary'} onClick={() => setBase('ortofoto')}>
+              Ortofoto
+            </button>
+          )}
+        </div>
+      )}
+      {base === 'google' && (
+        <div className="google-attribution">
+          <span className="google-logo" aria-label="Google Maps">
+            Google Maps
+          </span>
+          <span>{googleCopyright}</span>
         </div>
       )}
     </div>

@@ -17,6 +17,8 @@ class Settings(BaseSettings):
     ortho_tiles_url: str = ""
     ortho_attribution: str = ""
     tile_cache_dir: str = "/tmp/ftth-tiles"
+    # Satellite di Google (Map Tiles API): chiave con la API abilitata; vuota = non disponibile.
+    google_maps_api_key: str = ""
     tile_timeout_s: float = 8
 
 

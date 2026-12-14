@@ -69,6 +69,21 @@ nella finestra di import:
 
 ## Cartografia
 
+### Satellite di Google
+
+Con una chiave della **Map Tiles API** di Google compare il pulsante **Satellite Google** sulla mappa e lo sfondo
+"Satellite Google" per le tavole PDF. La chiave resta sul server: il browser chiede le tessere all'app, che le
+inoltra a Google senza salvarle (come chiedono le regole d'uso); logo e copyright di Google sono sempre visibili.
+
+1. Su [console.cloud.google.com](https://console.cloud.google.com) crea un progetto e attiva la fatturazione
+   (c'è una quota gratuita mensile, poi si paga a consumo).
+2. In "API e servizi" → "Libreria" abilita **Map Tiles API**.
+3. In "Credenziali" crea una **chiave API**; nelle restrizioni scegli "Limita chiave" → Map Tiles API e, se il server
+   esce su internet con un IP fisso, limita la chiave a quell'indirizzo IP.
+4. Nel file `.env` del server scrivi `GOOGLE_MAPS_API_KEY=la-tua-chiave` e riavvia con `docker compose up -d`.
+
+### OpenStreetMap e ortofoto
+
 La mappa di base usa le tile standard di OpenStreetMap, adatte a un uso leggero. Per un uso intenso o per le
 ortofoto imposta `VITE_ORTHO_TILES` con un servizio di cui hai i diritti d'uso.
 

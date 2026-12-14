@@ -205,11 +205,14 @@ export const api = {
     download(`/api/projects/${projectId}/nodes/${nodeId}/splices.xlsx`, 'giunzioni.xlsx'),
   documentation: (projectId: number, body: DocRequest) =>
     download(`/api/projects/${projectId}/documentazione`, `documentazione.${body.formato}`, body),
+  mapOptions: () => request<{ google: boolean }>('/maps/options'),
+  googleAttribution: (zoom: number, north: number, south: number, east: number, west: number) =>
+    request<{ copyright: string }>(`/maps/google/attribution?${new URLSearchParams({ zoom: String(zoom), north: String(north), south: String(south), east: String(east), west: String(west) })}`),
   exportOptions: (projectId: number) => request<{ backgrounds: PdfBackground[] }>(`/projects/${projectId}/export-options`),
 }
 
 export type ExportFormat = 'pdf' | 'dxf' | 'gpkg' | 'shp' | 'kml' | 'geojson'
-export type PdfBackground = 'mappa' | 'ortofoto' | 'nessuno'
+export type PdfBackground = 'mappa' | 'google' | 'ortofoto' | 'nessuno'
 
 async function download(path: string, fallbackName: string, body?: unknown) {
   const headers: Record<string, string> = { Authorization: `Bearer ${tokenStore.get() ?? ''}` }
