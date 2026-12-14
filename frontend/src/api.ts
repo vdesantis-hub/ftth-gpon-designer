@@ -232,6 +232,23 @@ export const api = {
     request<ChangeSet>(`/projects/${projectId}/history/undo`, { method: 'POST', body: JSON.stringify({ changeset_id: changesetId ?? null }) }),
   redo: (projectId: number, changesetId?: number) =>
     request<ChangeSet>(`/projects/${projectId}/history/redo`, { method: 'POST', body: JSON.stringify({ changeset_id: changesetId ?? null }) }),
+  impact: (projectId: number, target: IncidentTarget) => {
+    const q = new URLSearchParams()
+    for (const [k, v] of Object.entries(target)) if (v != null) q.set(k, String(v))
+    return request<Impact>(`/projects/${projectId}/impact?${q}`)
+  },
+  incidents: (projectId: number) => request<Incident[]>(`/projects/${projectId}/incidents`),
+  incidentImpact: (projectId: number, id: number) => request<Impact>(`/projects/${projectId}/incidents/${id}/impact`),
+  createIncident: (
+    projectId: number,
+    body: IncidentTarget & { kind: IncidentKind; title: string; description: string | null; coordinates?: Coordinate | null; mark_faulty: boolean },
+  ) => request<Incident>(`/projects/${projectId}/incidents`, { method: 'POST', body: JSON.stringify(body) }),
+  updateIncident: (
+    projectId: number,
+    id: number,
+    changes: { status?: IncidentStatus; title?: string; description?: string | null; resolution?: string | null; restore_service?: boolean },
+  ) => request<Incident>(`/projects/${projectId}/incidents/${id}`, { method: 'PATCH', body: JSON.stringify(changes) }),
+  deleteIncident: (projectId: number, id: number) => request<void>(`/projects/${projectId}/incidents/${id}`, { method: 'DELETE' }),
   deleteRoute: (projectId: number, routeId: number) =>
     request<void>(`/projects/${projectId}/routes/${routeId}`, { method: 'DELETE' }),
 
@@ -557,4 +574,39 @@ export interface ChangeSet {
     deleted?: Partial<Record<HistoryTable, number>>
     codes?: Partial<Record<HistoryTable, string[]>>
   }
+}
+
+export type IncidentKind = 'guasto' | 'intervento'
+export type IncidentStatus = 'aperto' | 'in_corso' | 'chiuso'
+
+export interface IncidentTarget {
+  node_id?: number
+  route_id?: number
+  cable_id?: number
+  fiber?: number
+}
+
+export interface Impact {
+  buildings: number
+  units: number
+  building_ids: number[]
+  list: { building_id: number; address: string | null; units: number; pte_code: string | null }[]
+}
+
+export interface Incident {
+  id: number
+  kind: IncidentKind
+  status: IncidentStatus
+  title: string
+  description: string | null
+  resolution: string | null
+  target: { type: 'node' | 'route' | 'cable'; id: number; label: string } | null
+  fiber: number | null
+  coordinates: Coordinate | null
+  affected_buildings: number
+  affected_units: number
+  opened_at: string
+  opened_by: string | null
+  closed_at: string | null
+  closed_by: string | null
 }

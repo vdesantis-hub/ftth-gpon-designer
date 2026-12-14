@@ -439,3 +439,44 @@ class AreaStatusIn(BaseModel):
     status: ElementStatus
     types: list[AreaStatusType] = Field(min_length=1)
     confirm: bool = False
+
+
+# --- guasti e interventi -----------------------------------------------------
+
+IncidentKind = Literal["guasto", "intervento"]
+IncidentStatus = Literal["aperto", "in_corso", "chiuso"]
+
+
+class IncidentTarget(BaseModel):
+    """Elemento coinvolto: uno tra nodo, tratta e cavo (con la fibra, facoltativa)."""
+
+    node_id: int | None = None
+    route_id: int | None = None
+    cable_id: int | None = None
+    fiber: int | None = Field(default=None, ge=1, le=1728)
+
+    @model_validator(mode="after")
+    def _one(self):
+        if sum(x is not None for x in (self.node_id, self.route_id, self.cable_id)) != 1:
+            raise ValueError("Indica un solo elemento: nodo, tratta o cavo")
+        if self.fiber is not None and self.cable_id is None:
+            raise ValueError("La fibra si indica solo per un cavo")
+        return self
+
+
+class IncidentCreate(IncidentTarget):
+    kind: IncidentKind = "guasto"
+    title: str = Field(min_length=1, max_length=200)
+    description: str | None = Field(default=None, max_length=4000)
+    coordinates: Coordinate | None = None
+    # Mette l'elemento nello stato "guasto".
+    mark_faulty: bool = True
+
+
+class IncidentUpdate(BaseModel):
+    status: IncidentStatus | None = None
+    title: str | None = Field(default=None, min_length=1, max_length=200)
+    description: str | None = Field(default=None, max_length=4000)
+    resolution: str | None = Field(default=None, max_length=4000)
+    # Alla chiusura rimette l'elemento "in esercizio".
+    restore_service: bool = True

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import type { Feature, LineString } from 'geojson'
-import { api, type ChangeSet, type FeatureCollection, type HistoryTable, type ImportResult, type Project, type ReferenceLayer, type RoadOptions } from '../api'
+import { api, type ChangeSet, type FeatureCollection, type HistoryTable, type Incident, type IncidentTarget, type ImportResult, type Project, type ReferenceLayer, type RoadOptions } from '../api'
 import { ChecksPanel, ExportSection, RulesDialog } from '../components/DesignPanels'
 import { AssignBuildings, BuildingPanel, CablePanel, SplittersSection } from '../components/FiberPanels'
 import Header from '../components/Header'
@@ -9,6 +9,7 @@ import { useAuth } from '../auth'
 import AreaDeleteDialog from '../components/AreaDeleteDialog'
 import AreaStatusDialog from '../components/AreaStatusDialog'
 import HistoryDialog from '../components/HistoryDialog'
+import { IncidentsDialog, NewIncidentDialog } from '../components/Incidents'
 import { describeChange } from '../history'
 import { StatusField, StatusLegend } from '../components/StatusField'
 import DocDialog from '../components/DocDialog'
@@ -46,6 +47,11 @@ export default function ProjectMapPage() {
   const [deleteArea, setDeleteArea] = useState<Coordinate[] | null>(null)
   const [statusArea, setStatusArea] = useState<Coordinate[] | null>(null)
   const [historyOpen, setHistoryOpen] = useState<{ table: HistoryTable; pk: number; label: string } | 'all' | null>(null)
+  const [incidents, setIncidents] = useState<Incident[]>([])
+  const [incidentsKey, setIncidentsKey] = useState(0)
+  const [incidentsOpen, setIncidentsOpen] = useState(false)
+  const [newIncident, setNewIncident] = useState<{ target: IncidentTarget; label: string; fiberCount?: number } | null>(null)
+  const [impactIds, setImpactIds] = useState<number[]>([])
   const [undoState, setUndoState] = useState<{ undo: ChangeSet | null; redo: ChangeSet | null }>({ undo: null, redo: null })
   const [colorBy, setColorBy] = useState<'tipo' | 'stato'>(() => (localStorage.getItem('ftth.colorBy') === 'stato' ? 'stato' : 'tipo'))
   const [docOpen, setDocOpen] = useState(false)
@@ -163,6 +169,17 @@ export default function ProjectMapPage() {
     }
   }, [projectId, networkKey, buildingsKey])
 
+  useEffect(() => {
+    let cancelled = false
+    api
+      .incidents(projectId)
+      .then((list) => !cancelled && setIncidents(list))
+      .catch(() => undefined)
+    return () => {
+      cancelled = true
+    }
+  }, [projectId, networkKey, incidentsKey])
+
   async function undoRedo(redo: boolean) {
     const target = redo ? undoState.redo : undoState.undo
     if (!target) return
@@ -243,6 +260,27 @@ export default function ProjectMapPage() {
       setOpticalPath(null)
     }
   }, [projectId, selectedBuildingId, networkKey, buildingsKey, rulesKey])
+
+  // Posizione di un guasto senza punto: il nodo, o il punto a metà del cavo o della tratta.
+  function incidentPosition(i: Incident): Coordinate | null {
+    if (!i.target || !network) return null
+    const middle = (c: number[][] | undefined): Coordinate | null => {
+      if (!c?.length) return null
+      const k = Math.floor(c.length / 2)
+      return c.length % 2 ? [c[k][0], c[k][1]] : [(c[k - 1][0] + c[k][0]) / 2, (c[k - 1][1] + c[k][1]) / 2]
+    }
+    if (i.target.type === 'node') {
+      const n = network.nodes.features.find((f) => f.properties.id === i.target!.id)
+      return n ? (n.geometry.coordinates as Coordinate) : null
+    }
+    if (i.target.type === 'route') return middle(network.routes.features.find((f) => f.properties.id === i.target!.id)?.geometry.coordinates)
+    return middle(cables?.features.find((f) => f.properties.id === i.target!.id)?.geometry?.coordinates)
+  }
+  const openIncidents = incidents.filter((i) => i.status !== 'chiuso').length
+  const incidentMarkers = incidents
+    .filter((i) => i.status !== 'chiuso')
+    .map((i) => ({ id: i.id, coordinates: i.coordinates ?? incidentPosition(i) }))
+    .filter((m): m is { id: number; coordinates: Coordinate } => m.coordinates !== null)
 
   // Linee tratteggiate edificio → PTE assegnato.
   const drops = useMemo<FeatureCollection | null>(() => {
@@ -339,6 +377,45 @@ export default function ProjectMapPage() {
         </Link>
         {project && <strong className="project-name">{project.name}</strong>}
       </Header>
+      {newIncident && (
+        <NewIncidentDialog
+          projectId={projectId}
+          target={newIncident.target}
+          label={newIncident.label}
+          fiberCount={newIncident.fiberCount}
+          onImpact={setImpactIds}
+          onClose={() => {
+            setNewIncident(null)
+            setImpactIds([])
+          }}
+          onCreated={(i) => {
+            setNewIncident(null)
+            reloadNetwork()
+            setIncidentsKey((k) => k + 1)
+            setToast({ kind: 'ok', text: `${i.kind === 'guasto' ? 'Guasto segnalato' : 'Intervento registrato'}: ${i.affected_buildings} edifici, ${i.affected_units} UI coinvolti`, id: Date.now() })
+          }}
+        />
+      )}
+      {incidentsOpen && (
+        <IncidentsDialog
+          projectId={projectId}
+          incidents={incidents}
+          canEdit={canSplice}
+          canDelete={canDraw}
+          onClose={() => setIncidentsOpen(false)}
+          onChanged={() => {
+            reloadNetwork()
+            setIncidentsKey((k) => k + 1)
+          }}
+          onShow={(i, ids) => {
+            setIncidentsOpen(false)
+            setImpactIds(ids)
+            if (i.target) select({ type: i.target.type, id: i.target.id })
+            const at = i.coordinates ?? incidentPosition(i)
+            if (at) setFocus({ coordinates: at, key: Date.now() })
+          }}
+        />
+      )}
       {historyOpen && (
         <HistoryDialog
           projectId={projectId}
@@ -505,6 +582,18 @@ export default function ProjectMapPage() {
                 </button>
               </div>
 
+              <button className={`secondary incidents-button ${openIncidents ? 'has-open' : ''}`} onClick={() => setIncidentsOpen(true)}>
+                ⚠ Guasti e interventi{openIncidents ? ` (${openIncidents} aperti)` : ''}
+              </button>
+              {impactIds.length > 0 && (
+                <p className="small impact-note">
+                  In rosso sulla mappa: {impactIds.length} edifici coinvolti.{' '}
+                  <button className="link" onClick={() => setImpactIds([])}>
+                    Togli evidenziazione
+                  </button>
+                </p>
+              )}
+
               <div className="color-by">
                 <label className="check">
                   <input
@@ -535,6 +624,7 @@ export default function ProjectMapPage() {
                   value={selectedNode.properties.status}
                   disabled={!canSplice}
                   onChange={(status) => act(() => api.updateNode(projectId, selectedNode.properties.id, { status }), 'Stato aggiornato')}
+                  onReport={canSplice ? () => setNewIncident({ target: { node_id: selectedNode.properties.id }, label: selectedNode.properties.code ?? 'nodo' }) : undefined}
                   onHistory={() => setHistoryOpen({ table: 'nodes', pk: selectedNode.properties.id, label: selectedNode.properties.code ?? 'questo nodo' })}
                 />
               )}
@@ -580,6 +670,7 @@ export default function ProjectMapPage() {
                   value={selectedCable.properties.status}
                   disabled={!canSplice}
                   onChange={(status) => act(() => api.updateCable(projectId, selectedCable.properties.id, { status }), 'Stato aggiornato')}
+                  onReport={canSplice ? () => setNewIncident({ target: { cable_id: selectedCable.properties.id }, label: selectedCable.properties.code, fiberCount: selectedCable.properties.fiber_count }) : undefined}
                   onHistory={() => setHistoryOpen({ table: 'cables', pk: selectedCable.properties.id, label: selectedCable.properties.code })}
                 />
               )}
@@ -604,6 +695,7 @@ export default function ProjectMapPage() {
                   value={selectedRoute.properties.status}
                   disabled={!canSplice}
                   onChange={(status) => act(() => api.updateRoute(projectId, selectedRoute.properties.id, { status }), 'Stato aggiornato')}
+                  onReport={canSplice ? () => setNewIncident({ target: { route_id: selectedRoute.properties.id }, label: `tratta ${nodeCode(selectedRoute.properties.start_node_id) ?? '?'} – ${nodeCode(selectedRoute.properties.end_node_id) ?? '?'}` }) : undefined}
                   onHistory={() => setHistoryOpen({ table: 'routes', pk: selectedRoute.properties.id, label: 'questa tratta' })}
                 />
               )}
@@ -700,6 +792,8 @@ export default function ProjectMapPage() {
           selection={selection}
           area={docArea ?? deleteArea ?? statusArea}
           colorBy={colorBy}
+          incidents={incidentMarkers}
+          highlightBuildings={impactIds}
           referenceLayers={referenceLayers}
           onViewChange={(bbox) => {
             view.current = bbox

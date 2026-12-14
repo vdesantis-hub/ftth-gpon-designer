@@ -6,11 +6,13 @@ export function StatusField({
   disabled,
   onChange,
   onHistory,
+  onReport,
 }: {
   value: ElementStatus
   disabled?: boolean
   onChange: (s: ElementStatus) => void
   onHistory?: () => void
+  onReport?: () => void
 }) {
   return (
     <div className="panel status-field">
@@ -25,10 +27,19 @@ export function StatusField({
           ))}
         </select>
       </label>
-      {onHistory && (
-        <button className="link small" onClick={onHistory}>
-          Storico
-        </button>
+      {(onReport || onHistory) && (
+        <div className="status-links">
+          {onReport && (
+            <button className="link small" onClick={onReport} title="Segnala un guasto o un intervento e vedi i clienti coinvolti">
+              ⚠ Segnala guasto o intervento
+            </button>
+          )}
+          {onHistory && (
+            <button className="link small" onClick={onHistory}>
+              Storico
+            </button>
+          )}
+        </div>
       )}
     </div>
   )

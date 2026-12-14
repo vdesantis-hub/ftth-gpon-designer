@@ -1,7 +1,7 @@
 """Ruoli e permessi. Il server controlla ogni richiesta in base a metodo e indirizzo.
 
 - lettura: vedere progetti e mappe, stampare la documentazione, esportare
-- giunzioni: cartelle, giunzioni e ODF nei nodi, note dei nodi, stato di nodi, tratte e cavi
+- giunzioni: cartelle, giunzioni e ODF nei nodi, note dei nodi, stato di nodi, tratte e cavi, guasti e interventi
 - disegno: creare, modificare ed eliminare progetti, rete, cavi, splitter, edifici, regole
 - utenti: gestire gli utenti e leggere il registro
 """
@@ -41,6 +41,9 @@ _WRITE_RULES: list[tuple[str, re.Pattern[str], str]] = [
     ("PATCH", re.compile(rf"^{_P}/(routes|cables)/\d+$"), "giunzioni"),
     # Annulla e ripristina: senza permesso di disegno solo le proprie modifiche (lo verifica l'endpoint).
     ("POST", re.compile(rf"^{_P}/history/(undo|redo)$"), "giunzioni"),
+    # Guasti e interventi: li apre e li chiude anche il tecnico; cancellarli richiede il disegno.
+    ("POST", re.compile(rf"^{_P}/incidents$"), "giunzioni"),
+    ("PATCH", re.compile(rf"^{_P}/incidents/\d+$"), "giunzioni"),
 ]
 _ADMIN = re.compile(r"^/api/(users|audit)(/|$)")
 

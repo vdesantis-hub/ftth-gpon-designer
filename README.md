@@ -161,6 +161,17 @@ ortofoto imposta `VITE_ORTHO_TILES` con un servizio di cui hai i diritti d'uso.
   divide in tratte più corte con la stessa posa, profondità, tubi e note. I cavi che la percorrevano passano dalle nuove
   tratte. La lunghezza della tratta è nel titolo della scheda (es. "Tratta · 367 m").
 
+### Guasti e interventi
+
+- Nella scheda di un nodo, una tratta o un cavo, **⚠ Segnala guasto o intervento** apre la segnalazione. Per un cavo
+  si può indicare la fibra. Prima di salvare si vedono i clienti coinvolti: gli edifici il cui percorso ottico passa
+  da quell'elemento, con le unità immobiliari, evidenziati in rosso sulla mappa. Un nodo coinvolge anche i cavi che
+  lo attraversano senza fermarsi (per esempio in un pozzetto).
+- Un guasto può mettere l'elemento nello stato "Guasto"; chiudendolo si può rimetterlo "In esercizio".
+- **⚠ Guasti e interventi** (barra laterale) elenca quelli aperti, in corso e chiusi: *Mostra* porta all'elemento ed
+  evidenzia i clienti; *In corso*, *Chiudi* (con la descrizione di cosa è stato fatto) e *Riapri*. I guasti aperti
+  sono cerchi rossi sulla mappa. Li apre e li chiude anche il Tecnico; li elimina solo chi disegna.
+
 ### Annulla, ripristina e storico
 
 - **↶ Annulla** e **↷ Ripristina** (in cima alla barra laterale, o Ctrl/Cmd+Z e Ctrl/Cmd+Maiusc+Z) annullano e

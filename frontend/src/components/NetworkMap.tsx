@@ -94,6 +94,10 @@ interface Props {
   onViewChange?: (bbox: [number, number, number, number]) => void
   /** Colori di nodi, tratte e cavi: per tipo (predefinito) o per stato. */
   colorBy?: 'tipo' | 'stato'
+  /** Guasti aperti da segnare sulla mappa. */
+  incidents?: { id: number; coordinates: Coordinate }[]
+  /** Edifici da evidenziare (clienti coinvolti da un guasto). */
+  highlightBuildings?: number[]
 }
 
 type RouteEdit = { id: number; coords: Coordinate[]; startLocked: boolean; endLocked: boolean }
@@ -156,7 +160,7 @@ function showReferencePopup(m: maplibregl.Map, e: MapMouseEvent) {
 }
 
 export default function NetworkMap(props: Props) {
-  const { buildings, footprints, network, cables, drops, bbox, focus, tool, selection, area, readOnly, colorBy = 'tipo' } = props
+  const { buildings, footprints, network, cables, drops, bbox, focus, tool, selection, area, readOnly, colorBy = 'tipo', incidents, highlightBuildings } = props
   const container = useRef<HTMLDivElement>(null)
   const map = useRef<maplibregl.Map | null>(null)
   const [ready, setReady] = useState(false)
@@ -397,6 +401,7 @@ export default function NetworkMap(props: Props) {
       reportView()
       m.addSource('footprints', { type: 'geojson', data: EMPTY })
       m.addSource('buildings', { type: 'geojson', data: EMPTY })
+      m.addSource('incidents', { type: 'geojson', data: EMPTY })
       m.addSource('routes', { type: 'geojson', data: EMPTY, promoteId: 'id' })
       m.addSource('nodes', { type: 'geojson', data: EMPTY, promoteId: 'id' })
       m.addSource('cables', { type: 'geojson', data: EMPTY })
@@ -462,6 +467,13 @@ export default function NetworkMap(props: Props) {
         layout: { 'line-cap': 'round', 'line-join': 'round' },
       })
       m.addLayer({
+        id: 'buildings-impact',
+        type: 'circle',
+        source: 'buildings',
+        filter: ['in', ['get', 'id'], ['literal', []]],
+        paint: { 'circle-radius': 10, 'circle-color': 'rgba(224,49,49,0.15)', 'circle-stroke-color': '#e03131', 'circle-stroke-width': 2 },
+      })
+      m.addLayer({
         id: 'buildings-selected',
         type: 'circle',
         source: 'buildings',
@@ -489,6 +501,12 @@ export default function NetworkMap(props: Props) {
           'circle-stroke-color': ['case', ['==', ['get', 'id'], -1], '#fab005', '#ffffff'],
           'circle-stroke-width': ['case', ['==', ['get', 'id'], -1], 4, 2],
         },
+      })
+      m.addLayer({
+        id: 'incidents',
+        type: 'circle',
+        source: 'incidents',
+        paint: { 'circle-radius': 12, 'circle-color': 'rgba(224,49,49,0.2)', 'circle-stroke-color': '#e03131', 'circle-stroke-width': 3 },
       })
       m.addLayer({
         id: 'draft-line',
@@ -710,6 +728,16 @@ export default function NetworkMap(props: Props) {
     if (!ready) return
     ;(map.current!.getSource('buildings') as GeoJSONSource).setData(buildings ?? EMPTY)
   }, [ready, buildings])
+
+  useEffect(() => {
+    if (!ready) return
+    const m = map.current!
+    ;(m.getSource('incidents') as GeoJSONSource).setData({
+      type: 'FeatureCollection',
+      features: (incidents ?? []).map((i) => ({ type: 'Feature', properties: { id: i.id }, geometry: { type: 'Point', coordinates: i.coordinates } })),
+    })
+    m.setFilter('buildings-impact', ['in', ['get', 'id'], ['literal', highlightBuildings ?? []]])
+  }, [ready, incidents, highlightBuildings])
 
   useEffect(() => {
     if (!ready) return

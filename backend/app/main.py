@@ -9,7 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.config import get_settings
 from app.db import SessionLocal
 from app.models import AuditEntry, ChangeSet
-from app.routers import area_delete, auth, history, buildings, design, export, fiber, maps, network, projects, splices, wfs
+from app.routers import area_delete, auth, history, incidents, buildings, design, export, fiber, maps, network, projects, splices, wfs
 from app.security import client_ip
 from app.services.history import build_summary
 
@@ -89,6 +89,7 @@ app.include_router(maps.router)
 app.include_router(wfs.router)
 app.include_router(area_delete.router)
 app.include_router(history.router)
+app.include_router(incidents.router)
 
 
 @app.get("/api/health")

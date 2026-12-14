@@ -394,3 +394,30 @@ class ChangeSet(Base):
     target_id: Mapped[int | None] = mapped_column(ForeignKey("change_sets.id", ondelete="SET NULL"))
     undone: Mapped[bool] = mapped_column(default=False)
     summary: Mapped[dict] = mapped_column(JSONB, default=dict)
+
+
+class Incident(Base):
+    """Guasto o intervento su un elemento della rete (nodo, tratta o cavo), con i clienti coinvolti."""
+
+    __tablename__ = "incidents"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(String(16), default="guasto")  # guasto / intervento
+    status: Mapped[str] = mapped_column(String(16), default="aperto")  # aperto / in_corso / chiuso
+    title: Mapped[str] = mapped_column(String(200))
+    description: Mapped[str | None] = mapped_column(String(4000))
+    resolution: Mapped[str | None] = mapped_column(String(4000))
+    node_id: Mapped[int | None] = mapped_column(ForeignKey("nodes.id", ondelete="SET NULL"), index=True)
+    route_id: Mapped[int | None] = mapped_column(ForeignKey("routes.id", ondelete="SET NULL"), index=True)
+    cable_id: Mapped[int | None] = mapped_column(ForeignKey("cables.id", ondelete="SET NULL"), index=True)
+    fiber: Mapped[int | None]
+    # Punto del guasto, se noto (per esempio dalla misura OTDR).
+    location = mapped_column(Geometry("POINT", srid=SRID), nullable=True)
+    # Clienti coinvolti all'apertura: edifici e unità immobiliari.
+    affected_buildings: Mapped[int] = mapped_column(default=0)
+    affected_units: Mapped[int] = mapped_column(default=0)
+    opened_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    opened_by: Mapped[str | None] = mapped_column(String(255))
+    closed_at: Mapped[datetime | None]
+    closed_by: Mapped[str | None] = mapped_column(String(255))
