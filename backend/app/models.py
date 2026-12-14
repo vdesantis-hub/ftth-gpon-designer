@@ -301,6 +301,24 @@ class OdfPort(Base):
     notes: Mapped[str | None] = mapped_column(String(500))
 
 
+class OdfPatch(Base):
+    """Bretella ottica tra due porte di ODF dello stesso nodo (anche dello stesso ODF)."""
+
+    __tablename__ = "odf_patches"
+    __table_args__ = (
+        UniqueConstraint("odf_a_id", "port_a", name="uq_odf_patches_a"),
+        UniqueConstraint("odf_b_id", "port_b", name="uq_odf_patches_b"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    node_id: Mapped[int] = mapped_column(ForeignKey("nodes.id", ondelete="CASCADE"), index=True)
+    odf_a_id: Mapped[int] = mapped_column(ForeignKey("odfs.id", ondelete="CASCADE"), index=True)
+    port_a: Mapped[int]
+    odf_b_id: Mapped[int] = mapped_column(ForeignKey("odfs.id", ondelete="CASCADE"), index=True)
+    port_b: Mapped[int]
+    notes: Mapped[str | None] = mapped_column(String(500))
+
+
 class ReferenceLayer(Base):
     """Strato di sola consultazione scaricato da un servizio WFS (GeoJSON in EPSG:4326)."""
 

@@ -263,6 +263,10 @@ export const api = {
     request<SplicePlan>(`/projects/${projectId}/odfs/${odfId}/ports`, { method: 'POST', body: JSON.stringify(body) }),
   connectOdf: (projectId: number, odfId: number, body: { cable_id: number; from_fiber?: number; count?: number | null; start_port?: number }) =>
     request<SplicePlan>(`/projects/${projectId}/odfs/${odfId}/connect`, { method: 'POST', body: JSON.stringify(body) }),
+  addOdfPatch: (projectId: number, nodeId: number, body: { a: { odf_id: number; port: number }; b: { odf_id: number; port: number }; notes?: string | null }) =>
+    request<SplicePlan>(`/projects/${projectId}/nodes/${nodeId}/odf-patches`, { method: 'POST', body: JSON.stringify(body) }),
+  deleteOdfPatch: (projectId: number, patchId: number) =>
+    request<SplicePlan>(`/projects/${projectId}/odf-patches/${patchId}`, { method: 'DELETE' }),
   deleteOdfPort: (projectId: number, portId: number) =>
     request<SplicePlan>(`/projects/${projectId}/odf-ports/${portId}`, { method: 'DELETE' }),
   downloadSplices: (projectId: number, nodeId: number) =>
@@ -356,10 +360,26 @@ export interface OdfInfo {
   ports: { id: number; port: number; notes: string | null; end: SpliceEnd }[]
 }
 
+export interface OdfPortRef {
+  odf_id: number
+  odf_number: number
+  odf_name: string | null
+  port: number
+  end: SpliceEnd | null
+}
+
+export interface OdfPatch {
+  id: number
+  notes: string | null
+  a: OdfPortRef
+  b: OdfPortRef
+}
+
 export interface SplicePlan {
   node_id: number
   node_code: string | null
   odfs: OdfInfo[]
+  patches: OdfPatch[]
   trays: { id: number; number: number; capacity: TrayCapacity; used: number }[]
   splices: SpliceInfo[]
   cables: {

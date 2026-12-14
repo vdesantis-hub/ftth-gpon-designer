@@ -203,8 +203,29 @@ def test_odf(client, net, tecnico_headers, lettore_headers):  # noqa: F811
     wb = load_workbook(io.BytesIO(client.get(_url(net, "/bom.xlsx"), headers=h).content))
     assert wb["ODF"].max_row == 1 + 23 + 4
 
-    # Eliminando il primo ODF il secondo diventa il numero 1; nell'ONT non si mette.
+    # Bretelle: porta 1 dell'ODF 1 con porta 7 dell'ODF 2, e una porta vuota con un'altra porta vuota.
+    pa = {"odf_id": odf["id"], "port": 1}
+    plan = _post(client, h, _url(net, f"/nodes/{p}/odf-patches"), {"a": pa, "b": {"odf_id": odf2["id"], "port": 7}, "notes": "verso OLT 1/1"})
+    x = plan["patches"][0]
+    assert (x["a"]["odf_number"], x["a"]["port"], x["a"]["end"]["fiber"]) == (1, 1, 1)
+    assert (x["b"]["odf_number"], x["b"]["port"], x["b"]["end"]["fiber"], x["notes"]) == (2, 7, 2, "verso OLT 1/1")
+    bad = client.post(_url(net, f"/nodes/{p}/odf-patches"), json={"a": {"odf_id": odf2["id"], "port": 7}, "b": {"odf_id": odf2["id"], "port": 30}}, headers=h)
+    assert bad.status_code == 409 and "già una bretella" in bad.json()["detail"]
+    assert client.post(_url(net, f"/nodes/{p}/odf-patches"), json={"a": pa, "b": pa}, headers=h).status_code in (409, 422)
+    plan = _post(client, h, _url(net, f"/nodes/{p}/odf-patches"), {"a": {"odf_id": odf2["id"], "port": 40}, "b": {"odf_id": odf2["id"], "port": 41}},)
+    assert plan["patches"][1]["a"]["end"] is None
+    assert client.patch(_url(net, f"/odfs/{odf2['id']}"), json={"capacity": 24}, headers=h).status_code == 409
+    z_odf = _post(client, h, _url(net, f"/nodes/{z}/odfs"), {"capacity": 12})["odfs"][0]
+    assert client.post(_url(net, f"/nodes/{p}/odf-patches"), json={"a": {"odf_id": odf["id"], "port": 2}, "b": {"odf_id": z_odf["id"], "port": 1}}, headers=h).status_code == 422
+    xlsx = client.get(_url(net, f"/nodes/{p}/splices.xlsx"), headers=h)
+    text = " ".join(str(c) for row in load_workbook(io.BytesIO(xlsx.content)).active.iter_rows(values_only=True) for c in row if c)
+    assert "ODF 2 porta 7 (CV-003 F2)" in text and "2 bretelle" in text
+    assert {r["item"]: r["quantity"] for r in client.get(_url(net, "/bom"), headers=h).json()}["Bretelle ottiche"] == 2
+    removed = client.delete(_url(net, f"/odf-patches/{plan['patches'][1]['id']}"), headers=h).json()
+    assert len(removed["patches"]) == 1
+
+    # Eliminando il primo ODF (e la sua bretella) il secondo diventa il numero 1; nell'ONT non si mette.
     plan = client.delete(_url(net, f"/odfs/{odf['id']}"), headers=h).json()
-    assert [(o["number"], o["name"]) for o in plan["odfs"]] == [(1, "Rack B")]
+    assert [(o["number"], o["name"]) for o in plan["odfs"]] == [(1, "Rack B")] and plan["patches"] == []
     ont = _post(client, h, f"{net['base']}/nodes", {"kind": "ont", "coordinates": [12.5, 41.9]})["id"]
     assert client.post(_url(net, f"/nodes/{ont}/odfs"), json={"capacity": 12}, headers=h).status_code == 422

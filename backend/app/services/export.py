@@ -525,8 +525,8 @@ def export_pdf(layers, project: Project, bom: list[dict], budget_summary: dict, 
                     [0.07, 0.04, 0.04, 0.07, 0.07, 0.08, 0.09, 0.07, 0.07, 0.08, 0.09, 0.07, 0.15],
                     [[str(c)[:30] if c is not None else "" for c in r] for r in (splice_rows or [])])
         if odf_rows:
-            table_pages("ODF", ["Nodo", "ODF", "Porta", "Cavo", "Verso", "Tubetto", "Fibra", "Note"],
-                        [0.1, 0.16, 0.06, 0.1, 0.1, 0.12, 0.14, 0.18],
+            table_pages("ODF", ["Nodo", "ODF", "Porta", "Cavo", "Verso", "Tubetto", "Fibra", "Bretella verso", "Note"],
+                        [0.08, 0.14, 0.05, 0.08, 0.08, 0.1, 0.11, 0.2, 0.12],
                         [[str(c)[:40] if c is not None else "" for c in r] for r in odf_rows])
     if "controlli" in sections:
         severity = {"error": "Errore", "warning": "Avviso"}

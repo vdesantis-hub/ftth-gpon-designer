@@ -178,7 +178,9 @@ Dal pannello di un nodo, pulsante **Cartelle, giunzioni e ODF**:
   Sulle porte si attestano le fibre dei cavi in arrivo: **Collega tutto il cavo** mette in ordine le fibre libere sulle
   porte libere (si può scegliere da quale fibra e da quale porta partire), **Collega la fibra** attesta una sola fibra
   sulla porta scelta. Una fibra attestata su un ODF non si giunta nello stesso nodo, e viceversa; può invece andare a
-  una porta OLT o a uno splitter del nodo. Gli ODF compaiono nel piano Excel del nodo, nella distinta (conteggio per
+  una porta OLT o a uno splitter del nodo.
+- **Bretelle** tra due porte di ODF dello stesso nodo (anche di due ODF diversi, anche porte ancora vuote), con note:
+  ogni porta ha al massimo una bretella. Compaiono nella colonna "Bretella verso" dell'elenco ODF e nella distinta. Gli ODF compaiono nel piano Excel del nodo, nella distinta (conteggio per
   capienza e foglio "ODF") e nella documentazione di un'area.
 
 ## Budget, controlli e distinta

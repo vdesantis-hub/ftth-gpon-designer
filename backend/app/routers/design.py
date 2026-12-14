@@ -13,7 +13,7 @@ from sqlalchemy import func, select, true
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.models import Building, Cable, CableRoute, Duct, Link, LinkFiber, Node, Odf, Route, Splice, SpliceTray, Splitter, User
+from app.models import Building, Cable, CableRoute, Duct, Link, LinkFiber, Node, Odf, OdfPatch, Route, Splice, SpliceTray, Splitter, User
 from app.routers.fiber import all_building_paths
 from app.routers.projects import get_project_or_404
 from app.routers.splices import HEADERS as SPLICE_HEADERS
@@ -261,6 +261,10 @@ def bill_of_materials(db: Session, project_id: int, area=None) -> list[dict]:
         .order_by(Odf.capacity)
     ):
         add("ODF", f"ODF da {capacity} porte", count, "pz")
+    patches = db.scalar(
+        select(func.count(OdfPatch.id)).join(Node, Node.id == OdfPatch.node_id).where(Node.project_id == project_id, inside(Node.location))
+    )
+    add("ODF", "Bretelle ottiche", patches, "pz")
 
     drops = db.execute(
         select(func.count(Building.id), func.sum(Building.drop_length_m), func.sum(Building.units)).where(

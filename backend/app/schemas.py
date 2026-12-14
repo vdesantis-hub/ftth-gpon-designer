@@ -325,6 +325,19 @@ class OdfConnectIn(BaseModel):
     start_port: int = Field(default=1, ge=1)
 
 
+class OdfPortRef(BaseModel):
+    odf_id: int
+    port: int = Field(ge=1)
+
+
+class OdfPatchIn(BaseModel):
+    """Bretella tra due porte di ODF dello stesso nodo."""
+
+    a: OdfPortRef
+    b: OdfPortRef
+    notes: str | None = Field(default=None, max_length=500)
+
+
 # --- documentazione di un'area ------------------------------------------------
 
 DocSection = Literal["tavola", "distinta", "edifici", "giunzioni", "controlli"]

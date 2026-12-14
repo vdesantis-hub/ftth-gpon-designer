@@ -31,10 +31,10 @@ _WRITE_RULES: list[tuple[str, re.Pattern[str], str]] = [
     ("POST", re.compile(rf"^{_P}/nodes/\d+/(trays|splices)$"), "giunzioni"),
     ("PATCH", re.compile(rf"^{_P}/(splice-trays|splices)/\d+$"), "giunzioni"),
     ("DELETE", re.compile(rf"^{_P}/(splice-trays|splices)/\d+$"), "giunzioni"),
-    ("POST", re.compile(rf"^{_P}/nodes/\d+/odfs$"), "giunzioni"),
+    ("POST", re.compile(rf"^{_P}/nodes/\d+/(odfs|odf-patches)$"), "giunzioni"),
     ("POST", re.compile(rf"^{_P}/odfs/\d+/(ports|connect)$"), "giunzioni"),
     ("PATCH", re.compile(rf"^{_P}/odfs/\d+$"), "giunzioni"),
-    ("DELETE", re.compile(rf"^{_P}/(odfs|odf-ports)/\d+$"), "giunzioni"),
+    ("DELETE", re.compile(rf"^{_P}/(odfs|odf-ports|odf-patches)/\d+$"), "giunzioni"),
     # Il tecnico può cambiare solo le note del nodo: lo verifica l'endpoint.
     ("PATCH", re.compile(rf"^{_P}/nodes/\d+$"), "giunzioni"),
 ]

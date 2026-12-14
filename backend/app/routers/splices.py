@@ -11,9 +11,9 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.models import Cable, Node, Odf, OdfPort, Splice, SpliceTray, User
+from app.models import Cable, Node, Odf, OdfPatch, OdfPort, Splice, SpliceTray, User
 from app.routers.fiber import _node
-from app.schemas import OdfConnectIn, OdfIn, OdfPortIn, OdfUpdate, SpliceCreate, SpliceUpdate, TrayIn
+from app.schemas import OdfConnectIn, OdfIn, OdfPatchIn, OdfPortIn, OdfUpdate, SpliceCreate, SpliceUpdate, TrayIn
 from app.security import get_current_user
 from app.services import splices as svc
 
@@ -79,6 +79,17 @@ def node_splice_plan(db: Session, node: Node) -> dict:
     ports_by_odf: dict[int, list[OdfPort]] = {}
     for p in svc.odf_ports(db, node.id):
         ports_by_odf.setdefault(p.odf_id, []).append(p)
+    odf_list = svc.odfs(db, node.id)
+    odf_by_id = {o.id: o for o in odf_list}
+    fiber_on = {(p.odf_id, p.port): p for ps in ports_by_odf.values() for p in ps}
+
+    def port_ref(odf_id: int, port: int) -> dict:
+        o = odf_by_id[odf_id]
+        p = fiber_on.get((odf_id, port))
+        return {"odf_id": o.id, "odf_number": o.number, "odf_name": o.name, "port": port,
+                "end": end(p.cable_id, p.fiber) if p else None}
+
+    patches = list(db.scalars(select(OdfPatch).where(OdfPatch.node_id == node.id).order_by(OdfPatch.id)))
     return {
         "node_id": node.id,
         "node_code": node.code,
@@ -118,7 +129,11 @@ def node_splice_plan(db: Session, node: Node) -> dict:
                     for p in ports_by_odf.get(o.id, [])
                 ],
             }
-            for o in svc.odfs(db, node.id)
+            for o in odf_list
+        ],
+        "patches": [
+            {"id": x.id, "notes": x.notes, "a": port_ref(x.odf_a_id, x.port_a), "b": port_ref(x.odf_b_id, x.port_b)}
+            for x in patches
         ],
         "conflicts": [
             {"message": f"Il percorso ottico richiede {svc.fiber_label(cables[a[0]].code, a[1])} → "
@@ -259,7 +274,11 @@ def add_odf(project_id: int, node_id: int, data: OdfIn, _: User = Depends(get_cu
 def update_odf(project_id: int, odf_id: int, data: OdfUpdate, _: User = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
     odf = _odf(db, project_id, odf_id)
     if data.capacity is not None:
-        highest = db.scalar(select(func.max(OdfPort.port)).where(OdfPort.odf_id == odf.id)) or 0
+        highest = max(
+            db.scalar(select(func.max(OdfPort.port)).where(OdfPort.odf_id == odf.id)) or 0,
+            db.scalar(select(func.max(OdfPatch.port_a)).where(OdfPatch.odf_a_id == odf.id)) or 0,
+            db.scalar(select(func.max(OdfPatch.port_b)).where(OdfPatch.odf_b_id == odf.id)) or 0,
+        )
         if data.capacity < highest:
             raise HTTPException(status_code=409, detail=f"L'{_odf_label(odf)} usa già la porta {highest}: libera prima quelle porte")
         odf.capacity = data.capacity
@@ -328,6 +347,44 @@ def connect_odf_cable(project_id: int, odf_id: int, data: OdfConnectIn, _: User 
     return node_splice_plan(db, node)
 
 
+@router.post("/nodes/{node_id}/odf-patches", status_code=status.HTTP_201_CREATED)
+def add_odf_patch(project_id: int, node_id: int, data: OdfPatchIn, _: User = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
+    """Bretella tra due porte di ODF del nodo. Ogni porta ha al massimo una bretella."""
+    node = _node(db, project_id, node_id)
+    ends = []
+    for ref in (data.a, data.b):
+        odf = _odf(db, project_id, ref.odf_id)
+        if odf.node_id != node.id:
+            raise HTTPException(status_code=422, detail="Le bretelle collegano ODF dello stesso nodo")
+        if ref.port > odf.capacity:
+            raise HTTPException(status_code=422, detail=f"L'{_odf_label(odf)} ha {odf.capacity} porte")
+        busy = db.scalar(
+            select(OdfPatch.id).where(
+                ((OdfPatch.odf_a_id == odf.id) & (OdfPatch.port_a == ref.port))
+                | ((OdfPatch.odf_b_id == odf.id) & (OdfPatch.port_b == ref.port))
+            )
+        )
+        if busy:
+            raise HTTPException(status_code=409, detail=f"La porta {ref.port} dell'{_odf_label(odf)} ha già una bretella")
+        ends.append((odf.id, ref.port))
+    if ends[0] == ends[1]:
+        raise HTTPException(status_code=422, detail="Una bretella collega due porte diverse")
+    db.add(OdfPatch(node_id=node.id, odf_a_id=ends[0][0], port_a=ends[0][1], odf_b_id=ends[1][0], port_b=ends[1][1], notes=data.notes))
+    db.commit()
+    return node_splice_plan(db, node)
+
+
+@router.delete("/odf-patches/{patch_id}")
+def delete_odf_patch(project_id: int, patch_id: int, _: User = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
+    patch = db.get(OdfPatch, patch_id)
+    if patch is None:
+        raise HTTPException(status_code=404, detail="Bretella non trovata")
+    node = _node(db, project_id, patch.node_id)
+    db.delete(patch)
+    db.commit()
+    return node_splice_plan(db, node)
+
+
 @router.delete("/odf-ports/{port_id}")
 def delete_odf_port(project_id: int, port_id: int, _: User = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
     port = db.get(OdfPort, port_id)
@@ -361,16 +418,40 @@ def splice_plan_rows(plan: dict) -> list[list]:
     return rows
 
 
-ODF_HEADERS = ["ODF", "Porta", "Cavo", "Verso", "Tubetto", "Fibra", "Note"]
+ODF_HEADERS = ["ODF", "Porta", "Cavo", "Verso", "Tubetto", "Fibra", "Bretella verso", "Note"]
+
+
+def _port_name(ref: dict) -> str:
+    fiber = f" ({ref['end']['cable_code']} F{ref['end']['fiber']})" if ref["end"] else ""
+    return f"ODF {ref['odf_number']} porta {ref['port']}{fiber}"
+
+
+def odf_port_list(plan: dict) -> list[tuple[dict, dict | None, dict | None]]:
+    """(ODF, porta con fibra o None, porta collegata dalla bretella o None) per ogni porta occupata o con bretella."""
+    patch_of: dict[tuple[int, int], tuple[dict, str | None]] = {}
+    for x in plan.get("patches", []):
+        patch_of[(x["a"]["odf_id"], x["a"]["port"])] = (x["b"], x["notes"])
+        patch_of[(x["b"]["odf_id"], x["b"]["port"])] = (x["a"], x["notes"])
+    out = []
+    for o in plan.get("odfs", []):
+        fibers = {p["port"]: p for p in o["ports"]}
+        for port in sorted(set(fibers) | {k[1] for k in patch_of if k[0] == o["id"]}):
+            out.append((o, fibers.get(port) or {"port": port, "end": None, "notes": None}, patch_of.get((o["id"], port))))
+    return out
 
 
 def odf_plan_rows(plan: dict) -> list[list]:
     rows = []
-    for o in plan.get("odfs", []):
+    for o, p, patch in odf_port_list(plan):
         label = f"ODF {o['number']}" + (f" {o['name']}" if o["name"] else "") + f" ({o['capacity']})"
-        for p in o["ports"]:
-            e = p["end"]
-            rows.append([label, p["port"], e["cable_code"], e["toward"], f"T{e['tube']} {e['tube_color']}", f"F{e['fiber']} {e['color']}", p["notes"] or ""])
+        e = p["end"]
+        notes = " · ".join(n for n in (p["notes"], patch[1] if patch else None) if n)
+        rows.append([
+            label, p["port"],
+            e["cable_code"] if e else "—", e["toward"] if e else "",
+            f"T{e['tube']} {e['tube_color']}" if e else "", f"F{e['fiber']} {e['color']}" if e else "",
+            _port_name(patch[0]) if patch else "", notes,
+        ])
     return rows
 
 
@@ -397,15 +478,17 @@ def write_plan_sheet(ws, plan: dict) -> None:
     odf_rows = odf_plan_rows(plan)
     if odf_rows:
         ws.append([])
-        ws.append([f"ODF · {len(plan['odfs'])} pannelli, {len(odf_rows)} porte occupate"])
+        ws.append([f"ODF · {len(plan['odfs'])} pannelli, {sum(o['used'] for o in plan['odfs'])} fibre attestate, {len(plan['patches'])} bretelle"])
         ws.cell(ws.max_row, 1).font = Font(bold=True, size=12)
         ws.append(ODF_HEADERS)
         for cell in ws[ws.max_row]:
             cell.font = Font(bold=True, color="FFFFFF")
             cell.fill = _fill("#1f2933")
-        for p, values in zip((p for o in plan["odfs"] for p in o["ports"]), odf_rows, strict=True):
+        for (_, p, _), values in zip(odf_port_list(plan), odf_rows, strict=True):
             ws.append(values)
             row = ws.max_row
+            if p["end"] is None:
+                continue
             for col, key in ((5, "tube_hex"), (6, "hex")):
                 ws.cell(row, col).fill = _fill(p["end"][key])
                 if p["end"][key] in ("#212529", "#1c7ed6", "#7048e8", "#8b5a2b", "#e03131", "#2f9e44"):

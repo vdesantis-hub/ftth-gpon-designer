@@ -1010,7 +1010,7 @@ fieldset.plain {
 }
 .odf-connect {
   display: grid;
-  grid-template-columns: 1.3fr 1.3fr 1fr auto auto;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.3fr) minmax(0, 1fr) auto auto;
   gap: 6px;
   margin-top: 8px;
   align-items: center;
@@ -1018,8 +1018,21 @@ fieldset.plain {
 .odf-connect button {
   white-space: nowrap;
 }
+.odf-connect select,
+.odf-connect input {
+  min-width: 0;
+  width: 100%;
+}
 @media (max-width: 900px) {
   .odf-connect {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+.odf-connect.patch {
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1.4fr) minmax(0, 1fr) auto;
+}
+@media (max-width: 900px) {
+  .odf-connect.patch {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
 }

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { api, ODF_CAPACITIES, type OdfCapacity, type OdfInfo, type SplicePlan } from '../api'
+import { api, ODF_CAPACITIES, type OdfCapacity, type OdfInfo, type OdfPortRef, type SplicePlan } from '../api'
 import { FiberLabel } from './SpliceDialog'
 
 /** Una fibra si attesta sull'ODF se in questo nodo non è giuntata né già su un ODF. */
@@ -25,6 +25,7 @@ export default function OdfSection({ projectId, nodeId, plan, busy, run }: Props
       {plan.odfs.map((o) => (
         <OdfPanel key={o.id} odf={o} projectId={projectId} plan={plan} busy={busy} run={run} />
       ))}
+      {plan.odfs.length > 0 && <Patches projectId={projectId} nodeId={nodeId} plan={plan} busy={busy} run={run} />}
       <div className="row">
         <select value={capacity} onChange={(e) => setCapacity(Number(e.target.value) as OdfCapacity)}>
           {ODF_CAPACITIES.map((c) => (
@@ -41,6 +42,104 @@ export default function OdfSection({ projectId, nodeId, plan, busy, run }: Props
           }}
         >
           + Aggiungi ODF
+        </button>
+      </div>
+    </section>
+  )
+}
+
+const portName = (r: OdfPortRef) =>
+  `ODF ${r.odf_number} · porta ${r.port}` + (r.end ? ` (${r.end.cable_code} F${r.end.fiber} ${r.end.color})` : ' (vuota)')
+
+/** Bretelle tra porte degli ODF del nodo. */
+function Patches({ projectId, nodeId, plan, busy, run }: Props) {
+  const [a, setA] = useState('')
+  const [b, setB] = useState('')
+  const [notes, setNotes] = useState('')
+
+  const patched = new Set(plan.patches.flatMap((x) => [`${x.a.odf_id}:${x.a.port}`, `${x.b.odf_id}:${x.b.port}`]))
+  const fiberAt = new Map(plan.odfs.flatMap((o) => o.ports.map((p) => [`${o.id}:${p.port}`, p] as const)))
+  // Porte senza bretella: prima quelle con una fibra attestata, poi le vuote.
+  const options = plan.odfs.flatMap((o) =>
+    Array.from({ length: o.capacity }, (_, i) => i + 1)
+      .filter((port) => !patched.has(`${o.id}:${port}`))
+      .map((port) => {
+        const f = fiberAt.get(`${o.id}:${port}`)
+        return {
+          value: `${o.id}:${port}`,
+          label: `ODF ${o.number} · porta ${port}` + (f ? ` (${f.end.cable_code} F${f.end.fiber} ${f.end.color})` : ' (vuota)'),
+        }
+      }),
+  )
+
+  async function add() {
+    if (!a || !b) return
+    const [oa, pa] = a.split(':').map(Number)
+    const [ob, pb] = b.split(':').map(Number)
+    const ok = await run(() =>
+      api.addOdfPatch(projectId, nodeId, { a: { odf_id: oa, port: pa }, b: { odf_id: ob, port: pb }, notes: notes.trim() || null }),
+    )
+    if (ok) {
+      setA('')
+      setB('')
+      setNotes('')
+    }
+  }
+
+  return (
+    <section className="tray odf-patches">
+      <div className="tray-head">
+        <strong>Bretelle</strong>
+        <span className="muted small">{plan.patches.length}</span>
+      </div>
+      {plan.patches.length === 0 ? (
+        <p className="muted small">Nessuna bretella. Una bretella collega due porte, anche di ODF diversi del nodo.</p>
+      ) : (
+        <table className="splices">
+          <tbody>
+            {plan.patches.map((x) => (
+              <tr key={x.id}>
+                <td>{portName(x.a)}</td>
+                <td className="pos">↔</td>
+                <td>
+                  {portName(x.b)}
+                  {x.notes && <div className="muted small">{x.notes}</div>}
+                </td>
+                <td className="actions">
+                  <button
+                    className="link danger"
+                    disabled={busy}
+                    title="Togli la bretella"
+                    onClick={() => run(() => api.deleteOdfPatch(projectId, x.id))}
+                  >
+                    ×
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      <div className="odf-connect patch">
+        <select value={a} onChange={(e) => setA(e.target.value)}>
+          <option value="">Da porta…</option>
+          {options.map((o) => (
+            <option key={o.value} value={o.value} disabled={o.value === b}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+        <select value={b} onChange={(e) => setB(e.target.value)}>
+          <option value="">A porta…</option>
+          {options.map((o) => (
+            <option key={o.value} value={o.value} disabled={o.value === a}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+        <input placeholder="Note (facoltative)" value={notes} maxLength={500} onChange={(e) => setNotes(e.target.value)} />
+        <button disabled={busy || !a || !b} onClick={add}>
+          Aggiungi bretella
         </button>
       </div>
     </section>
