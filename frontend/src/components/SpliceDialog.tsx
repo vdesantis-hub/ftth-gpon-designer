@@ -43,6 +43,7 @@ export default function SpliceDialog({ projectId, nodeId, onClose }: Props) {
   const [fiberB, setFiberB] = useState<number | ''>('')
   const [trayId, setTrayId] = useState<number | ''>('')
   const [notes, setNotes] = useState('')
+  const [formMsg, setFormMsg] = useState<{ ok: boolean; text: string } | null>(null)
 
   useEffect(() => {
     let cancelled = false
@@ -74,19 +75,36 @@ export default function SpliceDialog({ projectId, nodeId, onClose }: Props) {
     plan?.cables.find((c) => c.id === cableId)?.fibers.filter((f) => f.status === 'libera') ?? []
 
   async function addSplice() {
-    if (cableA === '' || fiberA === '' || cableB === '' || fiberB === '') return
-    const ok = await run(() =>
-      api.addSplice(projectId, nodeId, {
+    if (cableA === '' || fiberA === '' || cableB === '' || fiberB === '') {
+      setFormMsg({ ok: false, text: 'Scegli cavo e fibra libera sia in "Da" sia in "A".' })
+      return
+    }
+    setBusy(true)
+    setFormMsg(null)
+    try {
+      const next = await api.addSplice(projectId, nodeId, {
         a: { cable_id: cableA, fiber: fiberA },
         b: { cable_id: cableB, fiber: fiberB },
         tray_id: trayId === '' ? null : trayId,
         notes: notes.trim() || null,
-      }),
-    )
-    if (ok) {
+      })
+      setPlan(next)
+      const added = next.splices.find(
+        (s) => s.kind === 'manuale' && s.a.cable_id === cableA && s.a.fiber === fiberA && s.b.cable_id === cableB && s.b.fiber === fiberB,
+      )
+      setFormMsg({
+        ok: true,
+        text: added?.tray_number
+          ? `Giunzione aggiunta nella cartella ${added.tray_number}, posizione ${added.position}.`
+          : 'Giunzione aggiunta, senza cartella: aggiungi una cartella o liberane un posto.',
+      })
       setFiberA('')
       setFiberB('')
       setNotes('')
+    } catch (err) {
+      setFormMsg({ ok: false, text: err instanceof Error ? err.message : 'Errore' })
+    } finally {
+      setBusy(false)
     }
   }
 
@@ -287,10 +305,11 @@ export default function SpliceDialog({ projectId, nodeId, onClose }: Props) {
                       ))}
                     </select>
                     <input placeholder="Note (facoltative)" value={notes} maxLength={500} onChange={(e) => setNotes(e.target.value)} />
-                    <button disabled={busy || cableA === '' || fiberA === '' || cableB === '' || fiberB === ''} onClick={addSplice}>
+                    <button disabled={busy} onClick={addSplice}>
                       Aggiungi
                     </button>
                   </div>
+                  {formMsg && <p className={formMsg.ok ? 'ok small' : 'error small'}>{formMsg.ok ? '✓ ' : ''}{formMsg.text}</p>}
                 </>
               )}
             </section>

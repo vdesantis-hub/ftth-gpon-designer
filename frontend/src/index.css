@@ -688,3 +688,11 @@ table.splices td.actions {
   gap: 6px;
   margin-top: 8px;
 }
+.splice-dialog > .error {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: #fff5f5;
+  padding: 6px 8px;
+  border-radius: 6px;
+}
