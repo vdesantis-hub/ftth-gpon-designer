@@ -2,7 +2,7 @@ import * as maplibregl from 'maplibre-gl'
 import type { GeoJSONSource, MapLayerMouseEvent, MapMouseEvent, StyleSpecification } from 'maplibre-gl'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 import type { FeatureCollection, LineString, Point } from 'geojson'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { api, type ReferenceLayer } from '../api'
 import MapSearch from './MapSearch'
 import {
@@ -98,6 +98,10 @@ interface Props {
   incidents?: { id: number; coordinates: Coordinate }[]
   /** Edifici da evidenziare (clienti coinvolti da un guasto). */
   highlightBuildings?: number[]
+  /** Punto trovato con la ricerca OTDR. */
+  otdrPoint?: Coordinate | null
+  /** Pannelli sopra la mappa. */
+  children?: ReactNode
 }
 
 type RouteEdit = { id: number; coords: Coordinate[]; startLocked: boolean; endLocked: boolean }
@@ -160,7 +164,7 @@ function showReferencePopup(m: maplibregl.Map, e: MapMouseEvent) {
 }
 
 export default function NetworkMap(props: Props) {
-  const { buildings, footprints, network, cables, drops, bbox, focus, tool, selection, area, readOnly, colorBy = 'tipo', incidents, highlightBuildings } = props
+  const { buildings, footprints, network, cables, drops, bbox, focus, tool, selection, area, readOnly, colorBy = 'tipo', incidents, highlightBuildings, otdrPoint } = props
   const container = useRef<HTMLDivElement>(null)
   const map = useRef<maplibregl.Map | null>(null)
   const [ready, setReady] = useState(false)
@@ -402,6 +406,7 @@ export default function NetworkMap(props: Props) {
       m.addSource('footprints', { type: 'geojson', data: EMPTY })
       m.addSource('buildings', { type: 'geojson', data: EMPTY })
       m.addSource('incidents', { type: 'geojson', data: EMPTY })
+      m.addSource('otdr', { type: 'geojson', data: EMPTY })
       m.addSource('routes', { type: 'geojson', data: EMPTY, promoteId: 'id' })
       m.addSource('nodes', { type: 'geojson', data: EMPTY, promoteId: 'id' })
       m.addSource('cables', { type: 'geojson', data: EMPTY })
@@ -507,6 +512,18 @@ export default function NetworkMap(props: Props) {
         type: 'circle',
         source: 'incidents',
         paint: { 'circle-radius': 12, 'circle-color': 'rgba(224,49,49,0.2)', 'circle-stroke-color': '#e03131', 'circle-stroke-width': 3 },
+      })
+      m.addLayer({
+        id: 'otdr-halo',
+        type: 'circle',
+        source: 'otdr',
+        paint: { 'circle-radius': 18, 'circle-color': 'rgba(174,62,201,0.18)', 'circle-stroke-color': '#ae3ec9', 'circle-stroke-width': 2 },
+      })
+      m.addLayer({
+        id: 'otdr',
+        type: 'circle',
+        source: 'otdr',
+        paint: { 'circle-radius': 5, 'circle-color': '#ae3ec9', 'circle-stroke-color': '#ffffff', 'circle-stroke-width': 2 },
       })
       m.addLayer({
         id: 'draft-line',
@@ -737,7 +754,10 @@ export default function NetworkMap(props: Props) {
       features: (incidents ?? []).map((i) => ({ type: 'Feature', properties: { id: i.id }, geometry: { type: 'Point', coordinates: i.coordinates } })),
     })
     m.setFilter('buildings-impact', ['in', ['get', 'id'], ['literal', highlightBuildings ?? []]])
-  }, [ready, incidents, highlightBuildings])
+    ;(m.getSource('otdr') as GeoJSONSource).setData(
+      otdrPoint ? { type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: otdrPoint } } : EMPTY,
+    )
+  }, [ready, incidents, highlightBuildings, otdrPoint])
 
   useEffect(() => {
     if (!ready) return
@@ -949,6 +969,7 @@ export default function NetworkMap(props: Props) {
   return (
     <div className="map-wrap">
       <div ref={container} className="map" />
+      {props.children}
       {/* Durante il disegno la casella si nasconde: su tablet e telefono lascia posto ai pulsanti. */}
       <div hidden={tool.type !== 'select'}>
         <MapSearch map={mapInstance} projectId={props.projectId} />

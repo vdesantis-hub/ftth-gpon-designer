@@ -9,10 +9,13 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.models import SRID, Cable, CableRoute, Incident, Node, Route, User
-from app.routers.fiber import all_building_paths
+from app.models import SRID, Building, Cable, CableRoute, Incident, Node, Project, Route, User
+from app.routers.fiber import _building_path, all_building_paths, ont_drops
+from app.services import otdr
+from app.services.design import project_rules
+from app.services.fiber import node_codes
 from app.routers.projects import get_project_or_404
-from app.schemas import IncidentCreate, IncidentTarget, IncidentUpdate
+from app.schemas import IncidentCreate, IncidentTarget, IncidentUpdate, OtdrIn
 from app.security import get_current_user
 
 router = APIRouter(prefix="/api/projects/{project_id}", tags=["incidents"])
@@ -195,3 +198,46 @@ def update_incident(
 def delete_incident(project_id: int, incident_id: int, _: User = Depends(get_current_user), db: Session = Depends(get_db)) -> None:
     db.delete(_incident(db, project_id, incident_id))
     db.commit()
+
+
+@router.post("/otdr")
+def otdr_locate(project_id: int, data: OtdrIn, _: User = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
+    """Punto sulla mappa a una distanza misurata con l'OTDR, lungo un cavo o lungo il percorso ottico di un edificio
+    (strumento sulla porta OLT)."""
+    project = get_project_or_404(project_id, db)
+    tail = None
+    tail_label = None
+    if data.cable_id is not None:
+        cable = db.get(Cable, data.cable_id)
+        if cable is None or cable.project_id != project_id:
+            raise HTTPException(status_code=404, detail="Cavo non trovato")
+        if data.from_node_id not in (cable.start_node_id, cable.end_node_id):
+            raise HTTPException(status_code=422, detail="Il nodo di misura deve essere un estremo del cavo")
+        other = cable.end_node_id if data.from_node_id == cable.start_node_id else cable.start_node_id
+        legs = [otdr.Leg(cable, data.from_node_id, other)]
+    else:
+        building = db.get(Building, data.building_id)
+        if building is None or building.project_id != project_id:
+            raise HTTPException(status_code=404, detail="Edificio non trovato")
+        rules = project_rules(db.get(Project, project.id))
+        drops = ont_drops(db, project_id, rules.ont_radius_m, building.id)
+        path = _building_path(db, building, node_codes(db, project_id), drops.get(building.id))
+        if not path["complete"]:
+            raise HTTPException(status_code=422, detail="Il percorso ottico dell'edificio non è completo fino all'OLT")
+        legs = [otdr.Leg(db.get(Cable, s["cable_id"]), s["from_node_id"], s["to_node_id"]) for s in path["steps"] if s["type"] == "fiber"]
+        drop = next(s for s in path["steps"] if s["type"] == "drop")
+        if drop.get("cable_code"):
+            cable = db.scalar(select(Cable).where(Cable.project_id == project_id, Cable.code == drop["cable_code"]))
+            ont = cable.end_node_id if cable.start_node_id == building.pte_node_id else cable.start_node_id
+            legs.append(otdr.Leg(cable, building.pte_node_id, ont))
+        else:
+            pte = to_shape(db.get(Node, building.pte_node_id).location)
+            home = to_shape(building.location)
+            tail = [(pte.x, pte.y), (home.x, home.y)]
+            tail_label = "collegamento d'utente (in linea d'aria)"
+    try:
+        result = otdr.locate(db, legs, data.distance_m, data.excess_pct, tail, tail_label)
+        result["path_length_m"] = otdr.path_length(db, legs, data.excess_pct, tail)
+    except otdr.OtdrError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return result

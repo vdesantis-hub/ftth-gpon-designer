@@ -154,6 +154,8 @@ def _fiber_steps(db: Session, link: Link, codes: dict[int, str]) -> tuple[list[d
                 "cable_id": cable.id,
                 "cable_code": cable.code,
                 "fiber": lf.fiber,
+                "from_node_id": lf.from_node_id,
+                "to_node_id": lf.to_node_id,
                 "from_code": codes.get(lf.from_node_id),
                 "to_code": codes.get(lf.to_node_id),
                 "length_m": round(seg_len, 1),

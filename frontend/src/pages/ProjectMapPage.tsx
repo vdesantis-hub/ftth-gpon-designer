@@ -10,6 +10,7 @@ import AreaDeleteDialog from '../components/AreaDeleteDialog'
 import AreaStatusDialog from '../components/AreaStatusDialog'
 import HistoryDialog from '../components/HistoryDialog'
 import { IncidentsDialog, NewIncidentDialog } from '../components/Incidents'
+import OtdrDialog from '../components/OtdrDialog'
 import { describeChange } from '../history'
 import { StatusField, StatusLegend } from '../components/StatusField'
 import DocDialog from '../components/DocDialog'
@@ -50,7 +51,9 @@ export default function ProjectMapPage() {
   const [incidents, setIncidents] = useState<Incident[]>([])
   const [incidentsKey, setIncidentsKey] = useState(0)
   const [incidentsOpen, setIncidentsOpen] = useState(false)
-  const [newIncident, setNewIncident] = useState<{ target: IncidentTarget; label: string; fiberCount?: number } | null>(null)
+  const [newIncident, setNewIncident] = useState<{ target: IncidentTarget; label: string; fiberCount?: number; coordinates?: Coordinate } | null>(null)
+  const [otdrOpen, setOtdrOpen] = useState(false)
+  const [otdrPoint, setOtdrPoint] = useState<Coordinate | null>(null)
   const [impactIds, setImpactIds] = useState<number[]>([])
   const [undoState, setUndoState] = useState<{ undo: ChangeSet | null; redo: ChangeSet | null }>({ undo: null, redo: null })
   const [colorBy, setColorBy] = useState<'tipo' | 'stato'>(() => (localStorage.getItem('ftth.colorBy') === 'stato' ? 'stato' : 'tipo'))
@@ -383,6 +386,7 @@ export default function ProjectMapPage() {
           target={newIncident.target}
           label={newIncident.label}
           fiberCount={newIncident.fiberCount}
+          coordinates={newIncident.coordinates}
           onImpact={setImpactIds}
           onClose={() => {
             setNewIncident(null)
@@ -584,6 +588,9 @@ export default function ProjectMapPage() {
 
               <button className={`secondary incidents-button ${openIncidents ? 'has-open' : ''}`} onClick={() => setIncidentsOpen(true)}>
                 ⚠ Guasti e interventi{openIncidents ? ` (${openIncidents} aperti)` : ''}
+              </button>
+              <button className="secondary incidents-button" onClick={() => setOtdrOpen((o) => !o)}>
+                📍 Ricerca guasto OTDR
               </button>
               {impactIds.length > 0 && (
                 <p className="small impact-note">
@@ -794,6 +801,7 @@ export default function ProjectMapPage() {
           colorBy={colorBy}
           incidents={incidentMarkers}
           highlightBuildings={impactIds}
+          otdrPoint={otdrOpen ? otdrPoint : null}
           referenceLayers={referenceLayers}
           onViewChange={(bbox) => {
             view.current = bbox
@@ -814,7 +822,31 @@ export default function ProjectMapPage() {
           {...handlers}
           readOnly={!canDraw}
           projectId={projectId}
-        />
+        >
+          {otdrOpen && (
+            <OtdrDialog
+              projectId={projectId}
+              network={network}
+              cables={cables}
+              initialCableId={selection?.type === 'cable' ? selection.id : undefined}
+              buildingId={selectedBuildingId}
+              buildingLabel={opticalPath?.address ?? undefined}
+              canReport={canSplice}
+              onResult={(r) => {
+                setOtdrPoint(r?.coordinates ?? null)
+                if (r) setFocus({ coordinates: r.coordinates, key: Date.now() })
+              }}
+              onReport={(r) => {
+                const c = cables?.features.find((f) => f.properties.id === r.cable_id)
+                if (c) setNewIncident({ target: { cable_id: c.properties.id }, label: c.properties.code, fiberCount: c.properties.fiber_count, coordinates: r.coordinates })
+              }}
+              onClose={() => {
+                setOtdrOpen(false)
+                setOtdrPoint(null)
+              }}
+            />
+          )}
+        </NetworkMap>
       </div>
       {rulesOpen && (
         <RulesDialog

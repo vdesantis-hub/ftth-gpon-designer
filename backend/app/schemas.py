@@ -480,3 +480,21 @@ class IncidentUpdate(BaseModel):
     resolution: str | None = Field(default=None, max_length=4000)
     # Alla chiusura rimette l'elemento "in esercizio".
     restore_service: bool = True
+
+
+class OtdrIn(BaseModel):
+    """Misura OTDR: dal nodo dove è collegato lo strumento, lungo un cavo o verso un edificio."""
+
+    distance_m: float = Field(gt=0, le=200000)
+    excess_pct: float = Field(default=0, ge=0, le=10)
+    cable_id: int | None = None
+    from_node_id: int | None = None
+    building_id: int | None = None
+
+    @model_validator(mode="after")
+    def _mode(self):
+        if (self.cable_id is None) == (self.building_id is None):
+            raise ValueError("Indica un cavo oppure un edificio")
+        if self.cable_id is not None and self.from_node_id is None:
+            raise ValueError("Indica da quale estremo del cavo misuri")
+        return self

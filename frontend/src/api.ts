@@ -237,6 +237,8 @@ export const api = {
     for (const [k, v] of Object.entries(target)) if (v != null) q.set(k, String(v))
     return request<Impact>(`/projects/${projectId}/impact?${q}`)
   },
+  otdr: (projectId: number, body: { distance_m: number; excess_pct: number; cable_id?: number; from_node_id?: number; building_id?: number }) =>
+    request<OtdrResult>(`/projects/${projectId}/otdr`, { method: 'POST', body: JSON.stringify(body) }),
   incidents: (projectId: number) => request<Incident[]>(`/projects/${projectId}/incidents`),
   incidentImpact: (projectId: number, id: number) => request<Impact>(`/projects/${projectId}/incidents/${id}/impact`),
   createIncident: (
@@ -609,4 +611,17 @@ export interface Incident {
   opened_by: string | null
   closed_at: string | null
   closed_by: string | null
+}
+
+export interface OtdrResult {
+  coordinates: Coordinate
+  where: 'tratta' | 'scorta' | 'collegamento' | 'oltre'
+  cable_id: number | null
+  cable_code: string | null
+  route_id: number | null
+  previous_node: { code: string | null; distance_m: number } | null
+  next_node: { code: string | null; distance_m: number } | null
+  beyond_end: boolean
+  path_length_m: number
+  tail_label?: string
 }

@@ -172,6 +172,18 @@ ortofoto imposta `VITE_ORTHO_TILES` con un servizio di cui hai i diritti d'uso.
   evidenzia i clienti; *In corso*, *Chiudi* (con la descrizione di cosa è stato fatto) e *Riapri*. I guasti aperti
   sono cerchi rossi sulla mappa. Li apre e li chiude anche il Tecnico; li elimina solo chi disegna.
 
+### Ricerca guasto OTDR
+
+**📍 Ricerca guasto OTDR** (barra laterale) apre un pannello sulla mappa: inserisci la distanza misurata con l'OTDR e
+l'app segna il punto (cerchio viola) e dice tra quali nodi si trova, per esempio "50 m dopo PZ-003, 33 m prima di
+ARM-001".
+- *Lungo un cavo*: scegli il cavo e il nodo dove è collegato lo strumento.
+- *Dall'OLT a un edificio*: seleziona l'edificio sulla mappa; la distanza si percorre lungo tutto il suo percorso
+  ottico (cavi, cavo drop verso l'ONT o collegamento d'utente).
+- La scorta di ogni cavo si considera arrotolata metà in ciascun nodo di estremità. **Eccesso fibra** (dal datasheet
+  del cavo) toglie la parte di fibra in più rispetto al cavo; il valore resta salvato nel browser.
+- Dal risultato, **⚠ Segnala guasto qui** apre la segnalazione sul cavo con il punto già posizionato.
+
 ### Annulla, ripristina e storico
 
 - **↶ Annulla** e **↷ Ripristina** (in cima alla barra laterale, o Ctrl/Cmd+Z e Ctrl/Cmd+Maiusc+Z) annullano e

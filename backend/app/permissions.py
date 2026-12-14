@@ -43,6 +43,8 @@ _WRITE_RULES: list[tuple[str, re.Pattern[str], str]] = [
     ("POST", re.compile(rf"^{_P}/history/(undo|redo)$"), "giunzioni"),
     # Guasti e interventi: li apre e li chiude anche il tecnico; cancellarli richiede il disegno.
     ("POST", re.compile(rf"^{_P}/incidents$"), "giunzioni"),
+    # La ricerca OTDR calcola soltanto un punto: basta poter leggere.
+    ("POST", re.compile(rf"^{_P}/otdr$"), "lettura"),
     ("PATCH", re.compile(rf"^{_P}/incidents/\d+$"), "giunzioni"),
 ]
 _ADMIN = re.compile(r"^/api/(users|audit)(/|$)")
