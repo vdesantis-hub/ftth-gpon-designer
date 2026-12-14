@@ -35,6 +35,9 @@ class Settings(BaseSettings):
     wfs_servers: str = "Geoportale Roma Capitale|https://geoportale.comune.roma.it/geoserver/ows"
     wfs_max_features: int = 5000
     wfs_timeout_s: float = 60
+    # Ricerca di vie e civici: servizio Nominatim (OpenStreetMap) o compatibile. Vuoto = solo civici del progetto.
+    geocoder_url: str = "https://nominatim.openstreetmap.org/search"
+    geocoder_countries: str = "it"
 
 
 @lru_cache

@@ -125,6 +125,14 @@ della mappa (al massimo 5.000 per volta, area fino a circa 20 × 20 km). Lo stra
 Altri servizi WFS si aggiungono nel `.env` con `WFS_SERVERS` (`Nome|url` separati da `;`): il server scarica solo da
 questi indirizzi.
 
+### Ricerca di vie e civici
+
+In alto a destra sulla mappa (in basso su tablet e telefono) c'è la casella **Cerca via o civico**: si scrive, per esempio,
+"via Appia Nuova 10" e si preme Invio. Prima compaiono i civici del progetto che corrispondono, poi vie e luoghi da
+OpenStreetMap (servizio Nominatim, preferendo la zona inquadrata). Clic su un risultato: la mappa ci va e mette un
+segnaposto; ✕ lo toglie. La ricerca parte solo all'invio e i risultati restano in memoria, come chiede la policy d'uso
+del servizio pubblico (al massimo una richiesta al secondo). Con `GEOCODER_URL=` vuoto nel `.env` si cerca solo nel progetto.
+
 ### OpenStreetMap e ortofoto
 
 La mappa di base usa le tile standard di OpenStreetMap, adatte a un uso leggero. Per un uso intenso o per le

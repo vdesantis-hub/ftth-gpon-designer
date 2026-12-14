@@ -4,6 +4,7 @@ import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 import type { FeatureCollection, LineString, Point } from 'geojson'
 import { useEffect, useRef, useState } from 'react'
 import { api, type ReferenceLayer } from '../api'
+import MapSearch from './MapSearch'
 import {
   BUDGET_COLORS,
   cableName,
@@ -76,6 +77,8 @@ interface Props {
   onReshapeRoute?: (id: number, coordinates: Coordinate[]) => void
   onSelect: (selection: Selection) => void
   onCancelTool: () => void
+  /** Progetto aperto: la ricerca mostra per primi i suoi civici. */
+  projectId?: number
   /** Sola lettura (ruoli senza permesso di disegno): niente trascinamenti di nodi e tratte. */
   readOnly?: boolean
   /** Area disegnata con lo strumento "area" (anello aperto, almeno 3 vertici). */
@@ -152,6 +155,7 @@ export default function NetworkMap(props: Props) {
   const container = useRef<HTMLDivElement>(null)
   const map = useRef<maplibregl.Map | null>(null)
   const [ready, setReady] = useState(false)
+  const [mapInstance, setMapInstance] = useState<maplibregl.Map | null>(null)
   const [base, setBase] = useState<'mappa' | 'google' | 'google_ibrido' | 'ortofoto'>('mappa')
   const [googleEnabled, setGoogleEnabled] = useState(false)
   const [googleCopyright, setGoogleCopyright] = useState('')
@@ -499,6 +503,7 @@ export default function NetworkMap(props: Props) {
         paint: { 'circle-radius': 9, 'circle-color': 'rgba(0,0,0,0)', 'circle-stroke-color': '#fab005', 'circle-stroke-width': 3 },
       })
       setReady(true)
+      setMapInstance(m)
     })
 
     m.on('click', (e) => {
@@ -857,6 +862,10 @@ export default function NetworkMap(props: Props) {
   return (
     <div className="map-wrap">
       <div ref={container} className="map" />
+      {/* Durante il disegno la casella si nasconde: su tablet e telefono lascia posto ai pulsanti. */}
+      <div hidden={tool.type !== 'select'}>
+        <MapSearch map={mapInstance} projectId={props.projectId} />
+      </div>
       {hint && <div className="map-hint">{hint}</div>}
       {TOUCH && (tool.type === 'route' || tool.type === 'area' || tool.type === 'cable' || tool.type === 'node') && (
         <div className="draw-actions">

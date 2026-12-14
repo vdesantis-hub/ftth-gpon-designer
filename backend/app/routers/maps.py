@@ -1,14 +1,18 @@
-"""Sfondi cartografici serviti dall'app: satellite e ibrido di Google."""
+"""Sfondi cartografici serviti dall'app (satellite e ibrido di Google) e ricerca di vie e civici."""
 
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
 from fastapi.responses import Response
 
 from app.config import get_settings
-from app.models import User
+from app.db import get_db
+from app.models import Building, User
+from app.routers.projects import get_project_or_404
 from app.security import get_current_user
-from app.services import google_tiles
+from app.services import geocode, google_tiles
 
 router = APIRouter(prefix="/api/maps", tags=["maps"])
 
@@ -50,3 +54,52 @@ def google_attribution(
     _: User = Depends(get_current_user),
 ) -> dict:
     return {"copyright": google_tiles.copyright_text(_key(), zoom, north, south, east, west, style)}
+
+
+def _project_addresses(db: Session, project_id: int, query: str, limit: int = 6) -> list[dict]:
+    """Civici ed edifici del progetto il cui indirizzo contiene le parole cercate (numero civico compreso)."""
+    words = [w for w in query.replace(",", " ").split() if w]
+    if not words:
+        return []
+    text = func.concat_ws(" ", Building.address, Building.house_number)
+    conditions = [text.ilike(f"%{w}%") for w in words]
+    rows = db.execute(
+        select(Building.address, Building.house_number, func.ST_X(Building.location), func.ST_Y(Building.location))
+        .where(Building.project_id == project_id, Building.address.is_not(None), *conditions)
+        .order_by(Building.address, Building.house_number)
+        .limit(limit)
+    ).all()
+    return [
+        {"label": f"{a} {n}" if n else a, "description": "Civico del progetto", "coordinates": [x, y], "bbox": None, "kind": "progetto"}
+        for a, n, x, y in rows
+    ]
+
+
+@router.get("/search")
+def search_places(
+    q: str = Query(min_length=2, max_length=200),
+    project_id: int | None = None,
+    bbox: str | None = Query(default=None, description="w,s,e,n della mappa in vista"),
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Prima i civici del progetto, poi vie e luoghi dal servizio di ricerca (OpenStreetMap)."""
+    local = []
+    if project_id is not None:
+        get_project_or_404(project_id, db)
+        local = _project_addresses(db, project_id, q)
+    settings = get_settings()
+    viewbox = None
+    if bbox:
+        try:
+            w, s, e, n = (float(v) for v in bbox.split(","))
+            viewbox = (w, s, e, n)
+        except ValueError:
+            viewbox = None
+    remote, warning = [], None
+    if settings.geocoder_url:
+        try:
+            remote = geocode.search(settings.geocoder_url, q, settings.geocoder_countries, viewbox)
+        except geocode.GeocodeError as exc:
+            warning = str(exc)
+    return {"results": local + remote, "warning": warning}

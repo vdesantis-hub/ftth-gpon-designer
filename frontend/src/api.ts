@@ -273,6 +273,10 @@ export const api = {
     download(`/api/projects/${projectId}/nodes/${nodeId}/splices.xlsx`, 'giunzioni.xlsx'),
   documentation: (projectId: number, body: DocRequest) =>
     download(`/api/projects/${projectId}/documentazione`, `documentazione.${body.formato}`, body),
+  searchPlaces: (q: string, projectId: number | undefined, bbox: [number, number, number, number]) =>
+    request<{ results: PlaceResult[]; warning: string | null }>(
+      `/maps/search?${new URLSearchParams({ q, bbox: bbox.map((v) => v.toFixed(5)).join(','), ...(projectId ? { project_id: String(projectId) } : {}) })}`,
+    ),
   mapOptions: () => request<{ google: boolean }>('/maps/options'),
   googleAttribution: (style: GoogleStyle, zoom: number, north: number, south: number, east: number, west: number) =>
     request<{ copyright: string }>(`/maps/google/attribution?${new URLSearchParams({ style, zoom: String(zoom), north: String(north), south: String(south), east: String(east), west: String(west) })}`),
@@ -373,6 +377,14 @@ export interface OdfPatch {
   notes: string | null
   a: OdfPortRef
   b: OdfPortRef
+}
+
+export interface PlaceResult {
+  label: string
+  description: string | null
+  coordinates: [number, number]
+  bbox: [number, number, number, number] | null
+  kind: 'progetto' | 'via' | 'civico' | 'luogo'
 }
 
 export interface SplicePlan {

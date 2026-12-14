@@ -500,6 +500,7 @@ export default function ProjectMapPage() {
           }}
           {...handlers}
           readOnly={!canDraw}
+          projectId={projectId}
         />
       </div>
       {rulesOpen && (

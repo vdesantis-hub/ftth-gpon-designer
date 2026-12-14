@@ -25,6 +25,7 @@ services:
       ORTHO_TILES_URL: ${VITE_ORTHO_TILES:-}
       ORTHO_ATTRIBUTION: ${VITE_ORTHO_ATTRIBUTION:-}
       TILE_CACHE_DIR: /cache/tessere
+      GEOCODER_URL: ${GEOCODER_URL-https://nominatim.openstreetmap.org/search}
       SESSION_IDLE_MINUTES: ${SESSION_IDLE_MINUTES:-60}
       SESSION_MAX_HOURS: ${SESSION_MAX_HOURS:-12}
       TOTP_REQUIRED: ${TOTP_REQUIRED:-true}
