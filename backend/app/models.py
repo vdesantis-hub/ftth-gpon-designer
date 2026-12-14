@@ -1,9 +1,9 @@
 from datetime import datetime
 
 from geoalchemy2 import Geometry
-from sqlalchemy import BigInteger, ForeignKey, String, UniqueConstraint, func
+from sqlalchemy import BigInteger, ForeignKey, LargeBinary, String, UniqueConstraint, func
 from sqlalchemy.dialects.postgresql import JSONB
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, deferred, mapped_column, relationship
 
 from app.db import Base
 
@@ -421,3 +421,26 @@ class Incident(Base):
     opened_by: Mapped[str | None] = mapped_column(String(255))
     closed_at: Mapped[datetime | None]
     closed_by: Mapped[str | None] = mapped_column(String(255))
+
+
+class Attachment(Base):
+    """Foto o documento allegato a un nodo, una cartella di giunzione, una tratta, un cavo o un guasto.
+
+    Il file è nel database, così entra nel backup. L'elemento è indicato da tipo e id senza chiave esterna: se
+    l'elemento viene cancellato e poi ripristinato con Annulla (stesso id), l'allegato ricompare."""
+
+    __tablename__ = "attachments"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    target_type: Mapped[str] = mapped_column(String(16))  # node / tray / route / cable / incident
+    target_id: Mapped[int]
+    filename: Mapped[str] = mapped_column(String(255))
+    content_type: Mapped[str] = mapped_column(String(100))
+    size: Mapped[int]
+    caption: Mapped[str | None] = mapped_column(String(500))
+    data: Mapped[bytes] = deferred(mapped_column(LargeBinary))
+    thumbnail: Mapped[bytes | None] = deferred(mapped_column(LargeBinary))
+    uploaded_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    uploaded_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    uploaded_by: Mapped[str | None] = mapped_column(String(255))

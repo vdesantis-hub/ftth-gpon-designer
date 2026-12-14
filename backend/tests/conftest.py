@@ -34,7 +34,7 @@ def migrated_db():
 def clean_tables():
     yield
     with engine.begin() as conn:
-        conn.execute(text("TRUNCATE incidents, change_log, change_sets, audit_log, user_sessions, reference_layers, odf_patches, odf_ports, odfs, splices, splice_trays, link_fibers, links, splitters, cable_routes, cables, ducts, routes, nodes, buildings, projects, users RESTART IDENTITY CASCADE"))
+        conn.execute(text("TRUNCATE attachments, incidents, change_log, change_sets, audit_log, user_sessions, reference_layers, odf_patches, odf_ports, odfs, splices, splice_trays, link_fibers, links, splitters, cable_routes, cables, ducts, routes, nodes, buildings, projects, users RESTART IDENTITY CASCADE"))
 
 
 PASSWORD = "Password-di-prova-42"

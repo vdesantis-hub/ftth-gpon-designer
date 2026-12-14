@@ -239,6 +239,21 @@ export const api = {
   },
   otdr: (projectId: number, body: { distance_m: number; excess_pct: number; cable_id?: number; from_node_id?: number; building_id?: number }) =>
     request<OtdrResult>(`/projects/${projectId}/otdr`, { method: 'POST', body: JSON.stringify(body) }),
+  attachments: (projectId: number, targetType: AttachmentTarget, targetId: number) =>
+    request<Attachment[]>(`/projects/${projectId}/attachments?target_type=${targetType}&target_id=${targetId}`),
+  uploadAttachment: (projectId: number, targetType: AttachmentTarget, targetId: number, file: File, caption?: string) => {
+    const body = new FormData()
+    body.append('target_type', targetType)
+    body.append('target_id', String(targetId))
+    if (caption) body.append('caption', caption)
+    body.append('file', file)
+    return request<Attachment>(`/projects/${projectId}/attachments`, { method: 'POST', body })
+  },
+  updateAttachment: (projectId: number, id: number, caption: string | null) =>
+    request<Attachment>(`/projects/${projectId}/attachments/${id}`, { method: 'PATCH', body: JSON.stringify({ caption }) }),
+  deleteAttachment: (projectId: number, id: number) => request<void>(`/projects/${projectId}/attachments/${id}`, { method: 'DELETE' }),
+  attachmentUrl: (projectId: number, id: number, kind: 'file' | 'thumbnail' = 'file', download = false) =>
+    `/api/projects/${projectId}/attachments/${id}/${kind}${download ? '?download=true' : ''}`,
   incidents: (projectId: number) => request<Incident[]>(`/projects/${projectId}/incidents`),
   incidentImpact: (projectId: number, id: number) => request<Impact>(`/projects/${projectId}/incidents/${id}/impact`),
   createIncident: (
@@ -624,4 +639,20 @@ export interface OtdrResult {
   beyond_end: boolean
   path_length_m: number
   tail_label?: string
+}
+
+export type AttachmentTarget = 'node' | 'tray' | 'route' | 'cable' | 'incident'
+
+export interface Attachment {
+  id: number
+  target_type: AttachmentTarget
+  target_id: number
+  filename: string
+  content_type: string
+  size: number
+  caption: string | null
+  is_image: boolean
+  has_thumbnail: boolean
+  uploaded_at: string
+  uploaded_by: string | null
 }

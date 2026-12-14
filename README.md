@@ -184,6 +184,16 @@ ARM-001".
   del cavo) toglie la parte di fibra in più rispetto al cavo; il valore resta salvato nel browser.
 - Dal risultato, **⚠ Segnala guasto qui** apre la segnalazione sul cavo con il punto già posizionato.
 
+### Foto e documenti
+
+Nodi, tratte, cavi, cartelle di giunzione (nella finestra delle giunzioni) e guasti hanno una sezione **Foto e
+documenti**. **📷 Scatta foto** apre la fotocamera del telefono o del tablet; **📎 Allega file** carica foto, PDF,
+testo, Excel, Word, ZIP o misure OTDR (.sor), fino a 20 MB l'uno e 50 per elemento.
+- Le foto sono raddrizzate e ridotte a 2560 px sul lato lungo, con una miniatura; i file stanno nel database e
+  quindi nel backup notturno.
+- Li carica anche il Tecnico; ognuno modifica ed elimina i propri, chi disegna anche quelli degli altri.
+- Se un elemento viene cancellato e poi ripristinato con Annulla, le sue foto ricompaiono.
+
 ### Annulla, ripristina e storico
 
 - **↶ Annulla** e **↷ Ripristina** (in cima alla barra laterale, o Ctrl/Cmd+Z e Ctrl/Cmd+Maiusc+Z) annullano e

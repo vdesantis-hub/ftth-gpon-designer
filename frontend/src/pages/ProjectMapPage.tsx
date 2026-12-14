@@ -8,6 +8,7 @@ import Header from '../components/Header'
 import { useAuth } from '../auth'
 import AreaDeleteDialog from '../components/AreaDeleteDialog'
 import AreaStatusDialog from '../components/AreaStatusDialog'
+import Attachments from '../components/Attachments'
 import HistoryDialog from '../components/HistoryDialog'
 import { IncidentsDialog, NewIncidentDialog } from '../components/Incidents'
 import OtdrDialog from '../components/OtdrDialog'
@@ -672,6 +673,9 @@ export default function ProjectMapPage() {
                   </fieldset>
                 </NodePanel>
               )}
+              {selectedNode && (
+                <Attachments key={`na${selectedNode.properties.id}`} projectId={projectId} targetType="node" targetId={selectedNode.properties.id} />
+              )}
               {selectedCable && (
                 <StatusField
                   value={selectedCable.properties.status}
@@ -695,6 +699,9 @@ export default function ProjectMapPage() {
                   }
                 />
                 </fieldset>
+              )}
+              {selectedCable && (
+                <Attachments key={`ca${selectedCable.properties.id}`} projectId={projectId} targetType="cable" targetId={selectedCable.properties.id} />
               )}
               {selectedBuildingId !== null && <BuildingPanel path={opticalPath} />}
               {selectedRoute && (
@@ -736,6 +743,9 @@ export default function ProjectMapPage() {
                   }
                 />
                 </fieldset>
+              )}
+              {selectedRoute && (
+                <Attachments key={`ra${selectedRoute.properties.id}`} projectId={projectId} targetType="route" targetId={selectedRoute.properties.id} />
               )}
 
               {canDraw && (

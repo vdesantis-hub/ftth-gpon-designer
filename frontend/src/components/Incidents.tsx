@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import Attachments from './Attachments'
 import { api, type Impact, type Incident, type IncidentKind, type IncidentStatus, type IncidentTarget } from '../api'
 import type { Coordinate } from '../network'
 
@@ -190,6 +191,7 @@ export function IncidentsDialog({ projectId, incidents, canEdit, canDelete, onCl
                   {i.target && ` · ${i.target.label}`} · {i.affected_buildings} edifici, {i.affected_units} UI
                   {i.description && <div className="small">{i.description}</div>}
                   {i.resolution && <div className="small">Soluzione: {i.resolution}</div>}
+                  <Attachments projectId={projectId} targetType="incident" targetId={i.id} compact />
                   {closing === i.id && (
                     <div className="incident-close">
                       <textarea placeholder="Cosa è stato fatto" value={resolution} onChange={(e) => setResolution(e.target.value)} rows={2} maxLength={4000} />

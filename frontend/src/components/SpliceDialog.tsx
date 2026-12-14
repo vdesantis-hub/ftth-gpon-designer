@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import OdfSection from './OdfSection'
+import Attachments from './Attachments'
 import { api, type FiberInfo, type SpliceEnd, type SpliceInfo, type SplicePlan, type TrayCapacity } from '../api'
 
 const CAPACITIES: TrayCapacity[] = [6, 12, 24]
@@ -236,6 +237,7 @@ export default function SpliceDialog({ projectId, nodeId, onClose, readOnly = fa
                       <tbody>{rows.map(spliceRow)}</tbody>
                     </table>
                   )}
+                  <Attachments projectId={projectId} targetType="tray" targetId={t.id} compact />
                 </section>
               )
             })}
