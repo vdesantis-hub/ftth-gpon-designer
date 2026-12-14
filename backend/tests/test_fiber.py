@@ -172,3 +172,18 @@ def test_pte_capacity_limits_assignment(client, net):
     res = _post(client, h, f"{base}/buildings/assign-pte", {"max_distance_m": 60}, expected=200)
     assert res["assigned"] == 1
     assert any("PTE pieni" in w for w in res["warnings"])
+
+
+def test_drop_cable_to_ont(client, net):
+    h, base = net["h"], net["base"]
+    ont = _post(client, h, f"{base}/nodes", {"kind": "ont", "coordinates": (12.9050, 41.4615)})
+    assert ont["properties"]["code"].startswith("ONT")
+    net["ids"]["U"] = ont["id"]
+    _post(client, h, f"{base}/routes", {"laying": "aereo", "coordinates": [T1, (12.9050, 41.4615)]})
+    for fibers in (1, 2):
+        assert _cable(client, net, "T1", "U", fibers=fibers)["properties"]["fiber_count"] == fibers
+    # L'ONT è la terminazione dal cliente: niente splitter.
+    r = client.post(f"{base}/nodes/{ont['id']}/splitters", json={"ratio": 8}, headers=h)
+    assert r.status_code == 422
+    items = {r["item"] for r in client.get(f"{base}/bom", headers=h).json()}
+    assert {"Cavo drop 1 fibra G.657A2", "Cavo drop 2 fibre G.657A2", "ONT (cliente)"} <= items

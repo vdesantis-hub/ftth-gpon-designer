@@ -60,7 +60,7 @@ class Building(Base):
     project: Mapped[Project] = relationship(back_populates="buildings")
 
 
-# Tipi di nodo (pop, armadio, muffola, pte, pozzetto, palo) e di posa (scavo, minitrincea,
+# Tipi di nodo (pop, armadio, muffola, pte, pozzetto, palo, ont) e di posa (scavo, minitrincea,
 # aereo, esistente): i valori ammessi sono in app/schemas.py (NodeKind, LayingType).
 
 

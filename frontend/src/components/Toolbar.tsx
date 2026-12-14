@@ -1,4 +1,4 @@
-import { FIBER_COUNTS, LAYING_COLORS, LAYING_LABELS, LAYING_TYPES, NODE_COLORS, NODE_KINDS, NODE_LABELS, type Tool } from '../network'
+import { DROP_COUNTS, FIBER_COUNTS, LAYING_COLORS, LAYING_LABELS, LAYING_TYPES, NODE_COLORS, NODE_KINDS, NODE_LABELS, type Tool } from '../network'
 
 interface Props {
   tool: Tool
@@ -31,6 +31,10 @@ export default function Toolbar({ tool, onChange }: Props) {
       <h3>Cavi ottici</h3>
       <div className="tool-grid three">
         {FIBER_COUNTS.map((n) => button({ type: 'cable', fiberCount: n }, `${n} fo`, '#212529', true))}
+      </div>
+      <h3>Cavi drop</h3>
+      <div className="tool-grid">
+        {DROP_COUNTS.map((n) => button({ type: 'cable', fiberCount: n }, `Drop ${n} fo`, '#6c757d', true))}
       </div>
     </div>
   )

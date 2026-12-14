@@ -3,7 +3,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
-NodeKind = Literal["pop", "armadio", "muffola", "pte", "pozzetto", "palo"]
+NodeKind = Literal["pop", "armadio", "muffola", "pte", "pozzetto", "palo", "ont"]
 LayingType = Literal["scavo", "minitrincea", "aereo", "esistente"]
 
 

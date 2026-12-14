@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'react'
 import { api, tokenStore } from '../api'
 import {
   BUDGET_COLORS,
+  cableName,
   LAYING_COLORS,
   LAYING_LABELS,
   NODE_COLORS,
@@ -230,8 +231,9 @@ export default function NetworkMap(props: Props) {
         source: 'cables',
         // Spostato di lato per restare visibile sopra la tratta che lo ospita.
         paint: {
-          'line-color': '#212529',
-          'line-width': ['interpolate', ['linear'], ['get', 'fiber_count'], 12, 1.5, 144, 3],
+          // I drop (1-2 fibre) sono più sottili e grigi.
+          'line-color': ['case', ['<=', ['get', 'fiber_count'], 2], '#6c757d', '#212529'],
+          'line-width': ['interpolate', ['linear'], ['get', 'fiber_count'], 2, 1, 12, 1.5, 144, 3],
           'line-offset': 5,
         },
         layout: { 'line-cap': 'round', 'line-join': 'round' },
@@ -569,7 +571,7 @@ export default function NetworkMap(props: Props) {
   if (tool.type === 'cable')
     hint = cableStart
       ? `Cavo da ${cableStart}: clic sul nodo di arrivo. Il percorso segue le tratte più corte. Esc annulla.`
-      : `Cavo da ${tool.fiberCount} fibre: clic sul nodo di partenza.`
+      : `${cableName(tool.fiberCount)}: clic sul nodo di partenza.`
   if (tool.type === 'area')
     hint =
       draftCount < 3

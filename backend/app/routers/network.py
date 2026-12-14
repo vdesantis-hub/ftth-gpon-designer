@@ -33,7 +33,7 @@ router = APIRouter(prefix="/api/projects/{project_id}", tags=["network"])
 # Distanza entro cui l'estremo di una tratta si aggancia a un nodo esistente.
 SNAP_TOLERANCE_M = 3.0
 
-CODE_PREFIX = {"pop": "POP", "armadio": "ARM", "muffola": "MUF", "pte": "PTE", "pozzetto": "PZ", "palo": "PL"}
+CODE_PREFIX = {"pop": "POP", "armadio": "ARM", "muffola": "MUF", "pte": "PTE", "pozzetto": "PZ", "palo": "PL", "ont": "ONT"}
 
 # --- serializzazione -------------------------------------------------------
 

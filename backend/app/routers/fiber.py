@@ -225,7 +225,7 @@ def create_splitter(
     project_id: int, node_id: int, data: SplitterCreate, _: User = Depends(get_current_user), db: Session = Depends(get_db)
 ) -> SplitterOut:
     node = _node(db, project_id, node_id)
-    if node.kind in ("pozzetto", "palo"):
+    if node.kind in ("pozzetto", "palo", "ont"):
         raise HTTPException(status_code=422, detail="Gli splitter vanno in POP, armadi, muffole o PTE")
     level = data.level or (1 if node.kind in ("armadio", "pop") else 2)
     rules = project_rules(db.get(Project, project_id))

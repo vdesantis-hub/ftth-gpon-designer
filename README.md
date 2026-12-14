@@ -102,6 +102,9 @@ ortofoto imposta `VITE_ORTHO_TILES` con un servizio di cui hai i diritti d'uso.
 
 - **Cavi**: scegli il numero di fibre, clicca il nodo di partenza e quello di arrivo. Il cavo segue in automatico
   la sequenza più corta di tratte agganciate ai nodi. Codici `CV-001`…, scorta e tipo di fibra modificabili.
+- **Drop e ONT**: il nodo *ONT cliente* (`ONT-001`…) è la terminazione dal cliente. I *cavi drop* da 1 o 2 fibre
+  si disegnano come gli altri cavi, di solito dal PTE all'ONT su una tratta (es. aerea); sulla mappa sono grigi e
+  sottili e in distinta compaiono come "Cavo drop". Nell'ONT non si mettono splitter.
 - **Splitter**: dal pannello di POP, armadio, muffola o PTE. Negli armadi e nei POP sono di primo livello, nei PTE
   e nelle muffole di secondo; perdita predefinita 1:8 = 10,5 dB. Ogni splitter si alimenta da una porta PON
   (primo livello) o dall'uscita di uno splitter di livello superiore: l'app assegna la prima fibra libera di ogni

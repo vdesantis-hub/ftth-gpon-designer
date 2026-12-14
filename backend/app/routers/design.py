@@ -25,7 +25,7 @@ from app.services.fiber import cable_length, node_codes, used_fibers
 
 router = APIRouter(prefix="/api/projects/{project_id}", tags=["design"])
 
-NODE_NAMES = {"pop": "POP / OLT", "armadio": "Armadio stradale", "muffola": "Muffola", "pte": "PTE", "pozzetto": "Pozzetto", "palo": "Palo"}
+NODE_NAMES = {"pop": "POP / OLT", "armadio": "Armadio stradale", "muffola": "Muffola", "pte": "PTE", "pozzetto": "Pozzetto", "palo": "Palo", "ont": "ONT (cliente)"}
 LAYING_NAMES = {"scavo": "Scavo tradizionale", "minitrincea": "Minitrincea", "aereo": "Posa aerea", "esistente": "Infrastruttura esistente"}
 
 
@@ -213,7 +213,10 @@ def bill_of_materials(db: Session, project_id: int, area=None) -> list[dict]:
     for cable in db.scalars(select(Cable).where(Cable.project_id == project_id, Cable.id.in_(cables_in_area))):
         cable_meters[(cable.fiber_count, cable.cable_type)] += cable_length(db, cable)
     for (fibers, ctype), length in sorted(cable_meters.items()):
-        add("Cavi ottici", f"Cavo {fibers} fibre {ctype}", length, "m")
+        if fibers <= 2:
+            add("Cavi ottici", f"Cavo drop {fibers} {'fibra' if fibers == 1 else 'fibre'} {ctype}", length, "m")
+        else:
+            add("Cavi ottici", f"Cavo {fibers} fibre {ctype}", length, "m")
 
     for kind, count in db.execute(select(Node.kind, func.count(Node.id)).where(Node.project_id == project_id, inside(Node.location)).group_by(Node.kind)):
         add("Nodi", NODE_NAMES.get(kind, kind), count, "pz")

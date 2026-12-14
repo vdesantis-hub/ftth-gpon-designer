@@ -31,9 +31,9 @@ LAYER_ORDER = ("edifici", "nodi", "tratte", "cavi", "collegamenti")
 
 # Colori condivisi con l'interfaccia web.
 LAYING_COLORS = {"scavo": "#c92a2a", "minitrincea": "#e8590c", "aereo": "#2b8a3e", "esistente": "#5c7cfa"}
-NODE_COLORS = {"pop": "#7048e8", "armadio": "#1c7ed6", "muffola": "#0ca678", "pte": "#f59f00", "pozzetto": "#495057", "palo": "#868e96"}
+NODE_COLORS = {"pop": "#7048e8", "armadio": "#1c7ed6", "muffola": "#0ca678", "pte": "#f59f00", "pozzetto": "#495057", "palo": "#868e96", "ont": "#d6336c"}
 STATUS_COLORS = {"ok": "#2f9e44", "fuori budget": "#e03131", "incompleto": "#f08c00", "non assegnato": "#adb5bd"}
-NODE_NAMES = {"pop": "POP / OLT", "armadio": "Armadio", "muffola": "Muffola", "pte": "PTE", "pozzetto": "Pozzetto", "palo": "Palo"}
+NODE_NAMES = {"pop": "POP / OLT", "armadio": "Armadio", "muffola": "Muffola", "pte": "PTE", "pozzetto": "Pozzetto", "palo": "Palo", "ont": "ONT (cliente)"}
 LAYING_NAMES = {"scavo": "Scavo", "minitrincea": "Minitrincea", "aereo": "Aereo", "esistente": "Esistente"}
 
 # Colori ACI per i layer DXF.

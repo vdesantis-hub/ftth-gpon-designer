@@ -1,6 +1,6 @@
 import type { Feature, FeatureCollection, LineString, Point } from 'geojson'
 
-export const NODE_KINDS = ['pop', 'armadio', 'muffola', 'pte', 'pozzetto', 'palo'] as const
+export const NODE_KINDS = ['pop', 'armadio', 'muffola', 'pte', 'pozzetto', 'palo', 'ont'] as const
 export type NodeKind = (typeof NODE_KINDS)[number]
 
 export const LAYING_TYPES = ['scavo', 'minitrincea', 'aereo', 'esistente'] as const
@@ -13,6 +13,7 @@ export const NODE_LABELS: Record<NodeKind, string> = {
   pte: 'PTE',
   pozzetto: 'Pozzetto',
   palo: 'Palo',
+  ont: 'ONT cliente',
 }
 
 export const NODE_COLORS: Record<NodeKind, string> = {
@@ -22,6 +23,7 @@ export const NODE_COLORS: Record<NodeKind, string> = {
   pte: '#f59f00',
   pozzetto: '#495057',
   palo: '#868e96',
+  ont: '#d6336c',
 }
 
 export const LAYING_LABELS: Record<LayingType, string> = {
@@ -102,6 +104,13 @@ export type CableFeature = Feature<LineString, CableProps>
 export type Cables = FeatureCollection<LineString, CableProps>
 
 export const FIBER_COUNTS = [12, 24, 48, 96, 144] as const
+
+/** Cavi drop verso l'utente, da 1 o 2 fibre. */
+export const DROP_COUNTS = [1, 2] as const
+export const isDrop = (fibers: number) => fibers <= 2
+
+export const cableName = (fibers: number) =>
+  isDrop(fibers) ? `Cavo drop da ${fibers} ${fibers === 1 ? 'fibra' : 'fibre'}` : `Cavo da ${fibers} fibre`
 
 export interface SplitterInfo {
   id: number

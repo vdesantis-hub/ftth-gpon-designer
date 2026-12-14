@@ -64,7 +64,7 @@ export function SplittersSection({ nodeId, nodeKind, splitters, oltPorts, onAdd,
   const here = splitters.filter((s) => s.node_id === nodeId)
   const [ratio, setRatio] = useState(8)
   const [busy, setBusy] = useState(false)
-  if (nodeKind === 'pozzetto' || nodeKind === 'palo') return null
+  if (nodeKind === 'pozzetto' || nodeKind === 'palo' || nodeKind === 'ont') return null
 
   async function run(action: () => Promise<void>) {
     setBusy(true)
