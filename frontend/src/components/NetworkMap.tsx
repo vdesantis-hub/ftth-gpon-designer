@@ -26,6 +26,9 @@ const ORTHO_TILES = import.meta.env.VITE_ORTHO_TILES as string | undefined
 const ORTHO_ATTRIBUTION = (import.meta.env.VITE_ORTHO_ATTRIBUTION as string | undefined) ?? ''
 
 const EMPTY: FeatureCollection = { type: 'FeatureCollection', features: [] }
+
+/** Schermo touch senza mouse (tablet, smartphone): il computer resta com'è. */
+const TOUCH = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches
 const ITALY_CENTER: [number, number] = [12.5, 42.5]
 /** Distanza in pixel entro cui il cursore si aggancia a nodi e vertici. */
 const SNAP_PX = 12
@@ -117,6 +120,8 @@ export default function NetworkMap(props: Props) {
 
   // Valori letti dai gestori di eventi registrati una sola volta.
   const live = useRef({ props, draft: [] as Coordinate[], network, cableStart: null as number | null })
+  // Comandi del disegno in corso, usati anche dai pulsanti a schermo (tablet e smartphone).
+  const controls = useRef({ finish: () => {}, undo: () => {}, cancel: () => {} })
   useEffect(() => {
     live.current.props = props
     live.current.network = network
@@ -196,6 +201,47 @@ export default function NetworkMap(props: Props) {
     }
 
     let dragging: { id: number; moved: boolean } | null = null
+
+    const moveDrag = (lngLat: maplibregl.LngLat) => {
+      if (!dragging) return
+      dragging.moved = true
+      const coord: Coordinate = [lngLat.lng, lngLat.lat]
+      const nodes = live.current.network?.nodes
+      if (nodes) {
+        ;(m.getSource('nodes') as GeoJSONSource).setData({
+          ...nodes,
+          features: nodes.features.map((f) =>
+            f.properties.id === dragging!.id ? { ...f, geometry: { type: 'Point', coordinates: coord } } : f,
+          ),
+        })
+      }
+    }
+
+    const endDrag = (lngLat: maplibregl.LngLat) => {
+      if (!dragging) return
+      const { id, moved } = dragging
+      dragging = null
+      m.getCanvas().style.cursor = ''
+      m.dragPan.enable()
+      if (moved) live.current.props.onMoveNode(id, [lngLat.lng, lngLat.lat])
+    }
+
+    const cancelDraw = () => {
+      if (live.current.cableStart !== null) {
+        live.current.cableStart = null
+        setCableStart(null)
+        showSnap(null)
+      } else if (live.current.draft.length) {
+        setDraft([])
+        showSnap(null)
+      } else {
+        live.current.props.onCancelTool()
+      }
+    }
+    const undoPoint = () => {
+      if (live.current.draft.length) setDraft(live.current.draft.slice(0, -1))
+    }
+    controls.current = { finish: () => finishRoute(), undo: undoPoint, cancel: cancelDraw }
 
     const reportView = () => {
       const b = m.getBounds()
@@ -381,20 +427,7 @@ export default function NetworkMap(props: Props) {
     m.on('mousemove', (e) => {
       const { tool: t } = live.current.props
       const canvas = m.getCanvas()
-      if (dragging) {
-        dragging.moved = true
-        const coord: Coordinate = [e.lngLat.lng, e.lngLat.lat]
-        const nodes = live.current.network?.nodes
-        if (nodes) {
-          ;(m.getSource('nodes') as GeoJSONSource).setData({
-            ...nodes,
-            features: nodes.features.map((f) =>
-              f.properties.id === dragging!.id ? { ...f, geometry: { type: 'Point', coordinates: coord } } : f,
-            ),
-          })
-        }
-        return
-      }
+      if (dragging) return moveDrag(e.lngLat)
       if (t.type === 'route') {
         const { coord, snapped } = snap(e)
         showSnap(snapped ? coord : null)
@@ -429,33 +462,35 @@ export default function NetworkMap(props: Props) {
       m.getCanvas().style.cursor = 'grabbing'
     })
 
-    m.on('mouseup', (e) => {
-      if (!dragging) return
-      const { id, moved } = dragging
-      dragging = null
-      m.getCanvas().style.cursor = ''
-      if (moved) live.current.props.onMoveNode(id, [e.lngLat.lng, e.lngLat.lat])
+    m.on('mouseup', (e) => endDrag(e.lngLat))
+
+    // Trascinamento del nodo selezionato con il dito.
+    m.on('touchstart', 'nodes', (e) => {
+      const { tool: t, selection: sel } = live.current.props
+      const id = Number(e.features?.[0]?.properties.id)
+      if (t.type !== 'select' || sel?.type !== 'node' || sel.id !== id || e.points.length !== 1) return
+      e.preventDefault()
+      m.dragPan.disable()
+      dragging = { id, moved: false }
     })
+    m.on('touchmove', (e) => {
+      if (dragging) {
+        e.preventDefault()
+        moveDrag(e.lngLat)
+      }
+    })
+    m.on('touchend', (e) => endDrag(e.lngLat))
 
     const onKey = (ev: KeyboardEvent) => {
       if (live.current.props.tool.type === 'select') return
       if ((ev.target as HTMLElement)?.closest?.('input, textarea, select')) return
       if (ev.key === 'Escape') {
-        if (live.current.cableStart !== null) {
-          live.current.cableStart = null
-          setCableStart(null)
-          showSnap(null)
-        } else if (live.current.draft.length) {
-          setDraft([])
-          showSnap(null)
-        } else {
-          live.current.props.onCancelTool()
-        }
+        cancelDraw()
       } else if (ev.key === 'Enter') {
         finishRoute()
       } else if (ev.key === 'Backspace' && live.current.draft.length) {
         ev.preventDefault()
-        setDraft(live.current.draft.slice(0, -1))
+        undoPoint()
       }
     }
     window.addEventListener('keydown', onKey)
@@ -647,11 +682,37 @@ export default function NetworkMap(props: Props) {
         ? "Documentazione: clic per i vertici dell'area da stampare (almeno 3). Esc annulla."
         : "Clic per altri vertici, doppio clic o Invio per chiudere l'area, Backspace annulla un vertice."
   if (tool.type === 'select' && selection?.type === 'node') hint = 'Trascina il nodo selezionato per spostarlo.'
+  // Su tablet e smartphone: "tocca" al posto di "clic", e i pulsanti a schermo al posto di tastiera e doppio clic.
+  if (hint && TOUCH) {
+    hint = hint
+      .replace(/doppio clic o Invio per (finire|chiudere l'area), Backspace annulla un (punto|vertice)(, Esc annulla)?\./, 'poi Fine.')
+      .replace(/ Esc (annulla|per uscire)\./, '')
+      .replace(/^Clic/, 'Tocca')
+      .replace(/: clic/g, ': tocca')
+      .replace(/clic /g, 'tocca ')
+  }
 
   return (
     <div className="map-wrap">
       <div ref={container} className="map" />
       {hint && <div className="map-hint">{hint}</div>}
+      {TOUCH && (tool.type === 'route' || tool.type === 'area' || tool.type === 'cable' || tool.type === 'node') && (
+        <div className="draw-actions">
+          {(tool.type === 'route' || tool.type === 'area') && draftCount > 0 && (
+            <>
+              <button className="secondary" onClick={() => controls.current.undo()}>
+                ↶ Punto
+              </button>
+              <button onClick={() => controls.current.finish()} disabled={draftCount < (tool.type === 'area' ? 3 : 2)}>
+                ✓ Fine
+              </button>
+            </>
+          )}
+          <button className="secondary" onClick={() => controls.current.cancel()}>
+            ✕ Annulla
+          </button>
+        </div>
+      )}
       {(ORTHO_TILES || googleEnabled) && (
         <div className="map-toggle">
           <button className={base === 'mappa' ? '' : 'secondary'} onClick={() => setBase('mappa')}>

@@ -767,3 +767,158 @@ table.splices td.actions {
 .ref-popup td:first-child {
   color: #6c757d;
 }
+
+/* ---------- Tablet e smartphone ----------
+   Tutto qui sotto vale solo per schermi stretti o touch: sul computer non cambia nulla. */
+.panel-toggle,
+.draw-actions {
+  display: none;
+}
+
+@media (pointer: coarse) {
+  .draw-actions {
+    display: flex;
+    position: absolute;
+    right: 10px;
+    bottom: 40px;
+    gap: 8px;
+    z-index: 3;
+  }
+  .draw-actions button {
+    min-height: 44px;
+    padding: 8px 14px;
+    font-size: 16px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+  }
+  button,
+  button.tool {
+    min-height: 40px;
+  }
+  input,
+  select,
+  textarea {
+    font-size: 16px; /* niente zoom automatico di iOS sui campi */
+  }
+  .maplibregl-ctrl-group button {
+    width: 40px;
+    height: 40px;
+  }
+}
+
+@media (max-width: 900px) {
+  .map-page {
+    height: 100dvh;
+  }
+  .header {
+    gap: 10px;
+    padding: 8px 12px;
+  }
+  .header .muted {
+    display: none;
+  }
+  .header-middle {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+  .header .project-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .panel-toggle {
+    display: inline-block;
+    white-space: nowrap;
+  }
+  .map-body {
+    position: relative;
+  }
+  .sidebar {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 6;
+    width: min(380px, 92vw);
+    padding: 16px;
+    transform: translateX(-105%);
+    transition: transform 0.2s ease;
+    box-shadow: 4px 0 18px rgba(0, 0, 0, 0.18);
+    -webkit-overflow-scrolling: touch;
+  }
+  .sidebar.open {
+    transform: none;
+  }
+  .map-toggle {
+    flex-wrap: wrap;
+    right: 60px;
+  }
+  .map-toggle button {
+    padding: 6px 10px;
+    font-size: 14px;
+  }
+  .map-hint {
+    top: 64px;
+    bottom: auto;
+    max-width: 92%;
+    font-size: 15px;
+  }
+  .toast {
+    max-width: 92%;
+    top: 56px;
+  }
+  .backdrop {
+    place-items: start center;
+    padding: 12px 8px;
+    overflow-y: auto;
+  }
+  .dialog,
+  .splice-dialog {
+    width: 100%;
+    max-width: 100%;
+    max-height: none;
+    padding: 16px;
+  }
+  .dialog table {
+    display: block;
+    overflow-x: auto;
+  }
+  .page {
+    margin: 12px auto;
+    padding: 0 12px;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .card {
+    min-width: 0;
+    padding: 16px;
+  }
+  .row input {
+    min-width: 0;
+    flex-basis: 100%;
+  }
+  .page table {
+    display: block;
+    overflow-x: auto;
+  }
+  .login {
+    width: min(340px, 92vw);
+  }
+}
+
+@media (max-width: 520px) {
+  .brand {
+    font-size: 0;
+  }
+  .brand::before {
+    content: 'FTTH';
+    font-size: 16px;
+  }
+  .row {
+    flex-wrap: wrap;
+  }
+  .rules-grid,
+  .splitters {
+    grid-template-columns: 1fr;
+  }
+}

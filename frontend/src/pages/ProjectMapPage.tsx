@@ -16,6 +16,9 @@ import Toolbar from '../components/Toolbar'
 import type { BudgetReport, Cables, Checks, Coordinate, Issue, Network, NetworkSummary, NodeKind, OltPorts, OpticalPath, Selection, SplitterInfo, Tool } from '../network'
 import { NODE_LABELS } from '../network'
 
+/** Schermo stretto (tablet in verticale, smartphone): stesso limite usato nel CSS. */
+const isSmallScreen = () => window.matchMedia('(max-width: 900px)').matches
+
 export default function ProjectMapPage() {
   const projectId = Number(useParams().id)
   const [project, setProject] = useState<Project | null>(null)
@@ -50,6 +53,8 @@ export default function ProjectMapPage() {
   const [buildingsKey, setBuildingsKey] = useState(0)
   const [networkKey, setNetworkKey] = useState(0)
   const [wfsOpen, setWfsOpen] = useState(false)
+  // Su tablet e smartphone il pannello è un cassetto sopra la mappa; sul computer resta sempre aperto.
+  const [panelOpen, setPanelOpen] = useState(false)
   const [referenceLayers, setReferenceLayers] = useState<ReferenceLayer[]>([])
   const [referenceKey, setReferenceKey] = useState(0)
   const view = useRef<[number, number, number, number] | null>(null)
@@ -211,7 +216,15 @@ export default function ProjectMapPage() {
 
   function chooseTool(t: Tool) {
     setTool(t)
-    if (t.type !== 'select') setSelection(null)
+    if (t.type !== 'select') {
+      setSelection(null)
+      if (isSmallScreen()) setPanelOpen(false)
+    }
+  }
+
+  function select(s: Selection) {
+    setSelection(s)
+    if (s && isSmallScreen()) setPanelOpen(true)
   }
 
   const handlers = {
@@ -234,13 +247,18 @@ export default function ProjectMapPage() {
         setSelection({ type: 'cable', id: cable.properties.id })
       }, 'Cavo inserito'),
     onMoveNode: (id: number, coordinates: Coordinate) => act(() => api.updateNode(projectId, id, { coordinates })),
-    onSelect: setSelection,
+    onSelect: select,
     onCancelTool: () => setTool({ type: 'select' }),
   }
 
   return (
     <div className="map-page">
-      <Header>{project && <strong>{project.name}</strong>}</Header>
+      <Header>
+        <button className="panel-toggle secondary" onClick={() => setPanelOpen((o) => !o)} aria-expanded={panelOpen}>
+          {panelOpen ? '✕ Mappa' : '☰ Pannello'}
+        </button>
+        {project && <strong className="project-name">{project.name}</strong>}
+      </Header>
       {docOpen && project && (
         <DocDialog
           projectId={projectId}
@@ -274,7 +292,7 @@ export default function ProjectMapPage() {
         </div>
       )}
       <div className="map-body">
-        <aside className="sidebar">
+        <aside className={panelOpen ? 'sidebar open' : 'sidebar'}>
           {error && <p className="error">{error}</p>}
           {project && (
             <>
