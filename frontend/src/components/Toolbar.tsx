@@ -25,7 +25,10 @@ export default function Toolbar({ tool, onChange, roads, onRoadsChange }: Props)
   )
   return (
     <div className="toolbar">
-      {button({ type: 'select' }, 'Seleziona')}
+      <div className="tool-grid">
+        {button({ type: 'select' }, 'Seleziona')}
+        {button({ type: 'measure' }, '📏 Misura distanza')}
+      </div>
       <h3>Nodi</h3>
       <div className="tool-grid">{NODE_KINDS.map((k) => button({ type: 'node', kind: k }, NODE_LABELS[k], NODE_COLORS[k]))}</div>
       <h3>Tratte</h3>

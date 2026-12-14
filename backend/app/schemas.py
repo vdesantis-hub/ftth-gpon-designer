@@ -142,6 +142,13 @@ class RouteCreate(BaseModel):
         return v
 
 
+class SplitEveryIn(BaseModel):
+    """Nodi (di solito pozzetti) ogni interval_m metri lungo la tratta, che viene divisa su di essi."""
+
+    interval_m: float = Field(default=30, ge=5, le=2000)
+    kind: NodeKind = "pozzetto"
+
+
 class FollowRoadsIn(BaseModel):
     road_offset_m: float = Field(default=3, ge=-30, le=30)
 

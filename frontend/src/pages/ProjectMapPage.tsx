@@ -439,6 +439,15 @@ export default function ProjectMapPage() {
                       ? () => act(() => api.followRoads(projectId, selectedRoute.properties.id, roads), 'Tratta agganciata al bordo della strada')
                       : undefined
                   }
+                  onSplitEvery={
+                    canDraw
+                      ? (n) =>
+                          act(async () => {
+                            const r = await api.splitRouteEvery(projectId, selectedRoute.properties.id, n)
+                            setSelection({ type: 'route', id: r.routes[0] })
+                          }, `Inseriti pozzetti ogni ${n} m`)
+                      : undefined
+                  }
                   followRoadsLabel={roads.side === 'centro' ? 'al centro' : `${roads.side}, ${roads.distance} m`}
                   onDelete={() =>
                     act(async () => {

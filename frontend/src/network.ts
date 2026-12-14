@@ -166,6 +166,7 @@ export type Tool =
   | { type: 'route'; laying: LayingType }
   | { type: 'cable'; fiberCount: number }
   | { type: 'area' }
+  | { type: 'measure' }
 
 export type Selection =
   | { type: 'node'; id: number }
@@ -235,3 +236,19 @@ export const BUDGET_COLORS: Record<BudgetStatus | 'non assegnato', string> = {
 }
 
 export const formatDb = (v: number) => `${v.toLocaleString('it-IT', { maximumFractionDigits: 2 })} dB`
+
+/** Lunghezza in metri di una spezzata in gradi (formula dell'emisenoverso). */
+export function pathLength(coords: Coordinate[]): number {
+  let total = 0
+  for (let i = 1; i < coords.length; i++) total += distanceM(coords[i - 1], coords[i])
+  return total
+}
+
+export function distanceM(a: Coordinate, b: Coordinate): number {
+  const R = 6371008.8
+  const rad = Math.PI / 180
+  const dLat = (b[1] - a[1]) * rad
+  const dLon = (b[0] - a[0]) * rad
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a[1] * rad) * Math.cos(b[1] * rad) * Math.sin(dLon / 2) ** 2
+  return 2 * R * Math.asin(Math.sqrt(h))
+}

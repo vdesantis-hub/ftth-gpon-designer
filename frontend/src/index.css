@@ -1116,6 +1116,8 @@ fieldset.plain {
 }
 .road-options input[type='number'] {
   width: 64px;
+  flex: 0 0 64px;
+  min-width: 0;
 }
 .road-options p {
   margin: 0;
@@ -1138,4 +1140,21 @@ fieldset.plain {
 .follow-roads {
   width: 100%;
   margin-top: 8px;
+}
+.split-every {
+  align-items: center;
+  margin-top: 8px;
+  flex-wrap: nowrap;
+  gap: 6px;
+}
+.split-every input {
+  width: 70px;
+  flex: 0 0 70px;
+  min-width: 0;
+}
+.split-every span {
+  white-space: nowrap;
+}
+.split-every button {
+  margin-left: auto;
 }

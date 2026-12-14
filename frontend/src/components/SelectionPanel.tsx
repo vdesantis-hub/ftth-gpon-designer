@@ -105,11 +105,14 @@ interface RouteProps {
   /** Riporta la tratta lungo il bordo della strada (se il server offre il servizio). */
   onFollowRoads?: () => Promise<void>
   followRoadsLabel?: string
+  /** Mette un pozzetto ogni N metri e divide la tratta. */
+  onSplitEvery?: (intervalM: number) => Promise<void>
 }
 
 const NEW_DUCT: Duct = { kind: 'minitubo', diameter_mm: 10, color: null, quantity: 1 }
 
-export function RoutePanel({ route, nodeCode, onSave, onDelete, onFollowRoads, followRoadsLabel }: RouteProps) {
+export function RoutePanel({ route, nodeCode, onSave, onDelete, onFollowRoads, followRoadsLabel, onSplitEvery }: RouteProps) {
+  const [every, setEvery] = useState('30')
   const p = route.properties
   const [laying, setLaying] = useState<LayingType>(p.laying)
   const [depth, setDepth] = useState(p.depth_cm?.toString() ?? '')
@@ -212,6 +215,27 @@ export function RoutePanel({ route, nodeCode, onSave, onDelete, onFollowRoads, f
           Salva
         </button>
       </div>
+      {onSplitEvery && (
+        <div className="row split-every">
+          <span className="small">Pozzetti ogni</span>
+          <input type="number" min={5} max={2000} step={1} value={every} onChange={(e) => setEvery(e.target.value)} />
+          <span className="small">m</span>
+          <button
+            className="secondary"
+            disabled={busy}
+            onClick={() => {
+              const n = Number(every)
+              if (!(n >= 5)) return window.alert('Scegli una distanza di almeno 5 m')
+              const count = Math.floor((route.properties.length_m - 1) / n)
+              if (count < 1) return window.alert(`La tratta è lunga ${Math.round(route.properties.length_m)} m: non serve dividerla ogni ${n} m`)
+              if (window.confirm(`Inserire ${count} pozzetti ogni ${n} m? La tratta viene divisa in ${count + 1} tratte con gli stessi tubi e dati.`))
+                onSplitEvery(n)
+            }}
+          >
+            Inserisci
+          </button>
+        </div>
+      )}
       {onFollowRoads && (
         <button className="secondary follow-roads" disabled={busy} onClick={() => onFollowRoads()} title={followRoadsLabel}>
           Aggancia al bordo strada

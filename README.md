@@ -152,6 +152,15 @@ ortofoto imposta `VITE_ORTHO_TILES` con un servizio di cui hai i diritti d'uso.
   agganciati a un nodo restano sul nodo (si spostano spostando il nodo); i cavi che passano nella tratta la seguono.
 - **Riepilogo**: metri per tipo di posa, metri di tubo per diametro e numero di nodi per tipo.
 
+### Misure e pozzetti a intervallo
+
+- **📏 Misura distanza** (in cima agli strumenti): clic sui punti (si agganciano a nodi e vertici), la lunghezza totale
+  e dell'ultimo tratto compare in basso; doppio clic o Invio ferma la misura, il clic successivo ne inizia un'altra.
+  Non salva nulla.
+- **Pozzetti ogni N m** (scheda della tratta selezionata): mette un pozzetto ogni N metri dall'inizio della tratta e la
+  divide in tratte più corte con la stessa posa, profondità, tubi e note. I cavi che la percorrevano passano dalle nuove
+  tratte. La lunghezza della tratta è nel titolo della scheda (es. "Tratta · 367 m").
+
 ### Tratte lungo le strade
 
 Sotto i tipi di tratta c'è **Segui le strade**: si cliccano solo i punti principali (inizio, eventuali svolte, fine) e

@@ -197,6 +197,11 @@ export const api = {
     changes: { laying?: LayingType; depth_cm?: number | null; notes?: string | null; ducts?: Duct[]; coordinates?: Coordinate[] },
   ) =>
     request<RouteFeature>(`/projects/${projectId}/routes/${routeId}`, { method: 'PATCH', body: JSON.stringify(changes) }),
+  splitRouteEvery: (projectId: number, routeId: number, intervalM: number) =>
+    request<{ nodes: number; routes: number[] }>(`/projects/${projectId}/routes/${routeId}/split-every`, {
+      method: 'POST',
+      body: JSON.stringify({ interval_m: intervalM }),
+    }),
   followRoads: (projectId: number, routeId: number, roads: RoadOptions) =>
     request<RouteFeature>(`/projects/${projectId}/routes/${routeId}/follow-roads`, {
       method: 'POST',

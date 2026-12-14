@@ -5,8 +5,11 @@ from typing import get_args
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from geoalchemy2.shape import from_shape, to_shape
+from pyproj import Transformer
 from shapely.geometry import LineString, Point
-from sqlalchemy import func, select, update
+from shapely.ops import substring
+from shapely.ops import transform as shapely_transform
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session, selectinload
 
 from app.config import get_settings
@@ -26,6 +29,7 @@ from app.schemas import (
     NodeUpdate,
     RouteCreate,
     FollowRoadsIn,
+    SplitEveryIn,
     RouteUpdate,
 )
 from app.security import get_current_user, has_permission
@@ -288,6 +292,82 @@ def route_follow_roads(
     db.commit()
     db.expire_all()
     return _route_feature(*_load_route(db, project_id, route_id))
+
+
+@router.post("/routes/{route_id}/split-every")
+def route_split_every(
+    project_id: int, route_id: int, data: SplitEveryIn, _: User = Depends(get_current_user), db: Session = Depends(get_db)
+) -> dict:
+    """Mette un nodo ogni interval_m metri dall'inizio della tratta e la divide in tratte più corte, con gli stessi
+    dati (posa, profondità, tubi, note). I cavi che la percorrono passano dalle nuove tratte."""
+    route, _geo = _load_route(db, project_id, route_id)
+    line = to_shape(route.geom)
+    lon, lat = line.interpolate(0.5, normalized=True).coords[0]
+    epsg = road_routing._utm_epsg(lon, lat)
+    to_m = Transformer.from_crs(4326, epsg, always_xy=True).transform
+    to_deg = Transformer.from_crs(epsg, 4326, always_xy=True).transform
+    line_m = shapely_transform(to_m, line)
+    length = line_m.length
+    cuts = []
+    d = data.interval_m
+    while d < length - 1:  # niente nodo a meno di un metro dalla fine
+        cuts.append(d)
+        d += data.interval_m
+    if not cuts:
+        raise HTTPException(status_code=422, detail=f"La tratta è lunga {length:.0f} m: niente da dividere ogni {data.interval_m:g} m")
+    if len(cuts) > 500:
+        raise HTTPException(status_code=422, detail="Troppi nodi: scegli una distanza più grande")
+    bounds = [0.0, *cuts, length]
+    pieces = [shapely_transform(to_deg, substring(line_m, a, b)) for a, b in zip(bounds, bounds[1:], strict=False)]
+    new_nodes = []
+    for d in cuts:
+        x, y = shapely_transform(to_deg, line_m.interpolate(d)).coords[0]
+        node = Node(project_id=project_id, kind=data.kind, code=_next_code(db, project_id, data.kind),
+                    location=from_shape(Point(x, y), srid=SRID))
+        db.add(node)
+        db.flush()
+        new_nodes.append(node)
+    ends = [route.start_node_id, *(n.id for n in new_nodes), route.end_node_id]
+    ducts = [{"kind": d.kind, "diameter_mm": d.diameter_mm, "color": d.color, "quantity": d.quantity} for d in route.ducts]
+    chain = [route]
+    for _piece in pieces[1:]:
+        r = Route(project_id=project_id, laying=route.laying, depth_cm=route.depth_cm, notes=route.notes,
+                  geom=route.geom, length_m=0, ducts=[Duct(**d) for d in ducts])
+        db.add(r)
+        chain.append(r)
+    for r, piece, a, b in zip(chain, pieces, ends[:-1], ends[1:], strict=True):
+        # Gli estremi dei pezzi coincidono esattamente con i nodi.
+        coords = list(piece.coords)
+        if a is not None:
+            coords[0] = _node_xy(db, a)
+        if b is not None:
+            coords[-1] = _node_xy(db, b)
+        r.geom = from_shape(LineString(coords), srid=SRID)
+        r.start_node_id, r.end_node_id = a, b
+    db.flush()
+    for r in chain:
+        _recompute_length(db, r.id)
+
+    # Cavi: la tratta divisa diventa la sequenza dei pezzi, nel verso in cui il cavo la percorre.
+    forward = [r.id for r in chain]
+    for cable in db.scalars(select(Cable).join(CableRoute, CableRoute.cable_id == Cable.id).where(CableRoute.route_id == route.id).distinct()):
+        segs = list(db.scalars(select(CableRoute).where(CableRoute.cable_id == cable.id).order_by(CableRoute.seq)))
+        node = cable.start_node_id
+        ordered: list[int] = []
+        for seg in segs:
+            r = route if seg.route_id == route.id else db.get(Route, seg.route_id)
+            if seg.route_id == route.id:
+                ordered += forward if node == ends[0] else forward[::-1]
+                node = ends[-1] if node == ends[0] else ends[0]
+            else:
+                ordered.append(seg.route_id)
+                node = r.end_node_id if r.start_node_id == node else r.start_node_id
+        db.execute(delete(CableRoute).where(CableRoute.cable_id == cable.id))
+        db.flush()
+        for i, rid in enumerate(ordered):
+            db.add(CableRoute(cable_id=cable.id, seq=i, route_id=rid))
+    db.commit()
+    return {"nodes": len(new_nodes), "routes": [r.id for r in chain], "interval_m": data.interval_m}
 
 
 def _node_xy(db: Session, node_id: int) -> tuple[float, float]:

@@ -8,10 +8,12 @@ import MapSearch from './MapSearch'
 import {
   BUDGET_COLORS,
   cableName,
+  distanceM,
   LAYING_COLORS,
   LAYING_LABELS,
   NODE_COLORS,
   NODE_LABELS,
+  pathLength,
   type Cables,
   type Coordinate,
   type Network,
@@ -160,6 +162,9 @@ export default function NetworkMap(props: Props) {
   const [googleEnabled, setGoogleEnabled] = useState(false)
   const [googleCopyright, setGoogleCopyright] = useState('')
   const [draftCount, setDraftCount] = useState(0)
+  const [measureState, setMeasure] = useState<{ total: number; last: number; done: boolean; tool: Tool } | null>(null)
+  // La misura vale solo per lo strumento con cui è stata fatta.
+  const measure = measureState?.tool === props.tool ? measureState : null
   const [cableStartState, setCableStart] = useState<{ tool: Tool; code: string } | null>(null)
   // L'inizio del cavo vale solo per lo strumento con cui è stato scelto.
   const cableStart = cableStartState?.tool === tool ? cableStartState.code : null
@@ -168,6 +173,7 @@ export default function NetworkMap(props: Props) {
   const live = useRef({
     props,
     draft: [] as Coordinate[],
+    measureDone: false,
     network,
     cableStart: null as number | null,
     edit: null as RouteEdit | null,
@@ -198,6 +204,18 @@ export default function NetworkMap(props: Props) {
       setDraftCount(coords.length)
       let line = cursor ? [...coords, cursor] : coords
       if (live.current.props.tool.type === 'area' && line.length >= 2) line = [...line, coords[0]]
+      if (live.current.props.tool.type === 'measure') {
+        setMeasure(
+          line.length >= 2
+            ? {
+                total: pathLength(line),
+                last: distanceM(line[line.length - 2], line[line.length - 1]),
+                done: live.current.measureDone,
+                tool: live.current.props.tool,
+              }
+            : null,
+        )
+      }
       ;(m.getSource('draft') as GeoJSONSource | undefined)?.setData({
         type: 'FeatureCollection',
         features: [
@@ -243,6 +261,13 @@ export default function NetworkMap(props: Props) {
     }
 
     const finishRoute = () => {
+      if (live.current.props.tool.type === 'measure') {
+        // La misura resta sulla mappa; il prossimo clic ne inizia un'altra.
+        live.current.measureDone = true
+        setDraft(live.current.draft)
+        showSnap(null)
+        return
+      }
       const coords = live.current.draft.filter((c, i, all) => i === 0 || c[0] !== all[i - 1][0] || c[1] !== all[i - 1][1])
       const isArea = live.current.props.tool.type === 'area'
       if (isArea && coords.length < 3) return
@@ -521,6 +546,13 @@ export default function NetworkMap(props: Props) {
         setDraft([...live.current.draft, [e.lngLat.lng, e.lngLat.lat]])
         return
       }
+      if (t.type === 'measure') {
+        const { coord } = snap(e)
+        const start = live.current.measureDone ? [] : live.current.draft
+        live.current.measureDone = false
+        setDraft([...start, coord])
+        return
+      }
       const box: [maplibregl.PointLike, maplibregl.PointLike] = [
         [e.point.x - 5, e.point.y - 5],
         [e.point.x + 5, e.point.y + 5],
@@ -557,7 +589,8 @@ export default function NetworkMap(props: Props) {
     })
 
     m.on('dblclick', (e) => {
-      if (live.current.props.tool.type !== 'route' && live.current.props.tool.type !== 'area') return
+      const tt = live.current.props.tool.type
+      if (tt !== 'route' && tt !== 'area' && tt !== 'measure') return
       e.preventDefault()
       finishRoute()
     })
@@ -567,7 +600,7 @@ export default function NetworkMap(props: Props) {
       const canvas = m.getCanvas()
       if (dragging) return moveDrag(e.lngLat)
       if (vertexDrag) return moveVertex(e)
-      if (t.type === 'route') {
+      if (t.type === 'route' || (t.type === 'measure' && !live.current.measureDone)) {
         const { coord, snapped } = snap(e)
         showSnap(snapped ? coord : null)
         if (live.current.draft.length) setDraft(live.current.draft, coord)
@@ -663,6 +696,7 @@ export default function NetworkMap(props: Props) {
     const m = map.current!
     live.current.draft = []
     live.current.cableStart = null
+    live.current.measureDone = false
     ;(m.getSource('draft') as GeoJSONSource).setData(EMPTY)
     ;(m.getSource('snap') as GeoJSONSource).setData(EMPTY)
     m.getCanvas().style.cursor = tool.type === 'select' ? '' : 'crosshair'
@@ -842,6 +876,14 @@ export default function NetworkMap(props: Props) {
       draftCount < 3
         ? "Documentazione: clic per i vertici dell'area da stampare (almeno 3). Esc annulla."
         : "Clic per altri vertici, doppio clic o Invio per chiudere l'area, Backspace annulla un vertice."
+  if (tool.type === 'measure') {
+    const fmt = (m: number) => (m >= 1000 ? `${(m / 1000).toLocaleString('it-IT', { maximumFractionDigits: 3 })} km` : `${m.toLocaleString('it-IT', { maximumFractionDigits: 1 })} m`)
+    hint = !measure
+      ? 'Misura: clic per il primo punto (si aggancia a nodi e vertici). Esc per uscire.'
+      : measure.done
+        ? `Misura: ${fmt(measure.total)}. Clic per una nuova misura, Esc per uscire.`
+        : `Misura: ${fmt(measure.total)} (ultimo tratto ${fmt(measure.last)}). Clic per altri punti, doppio clic o Invio per fermare, Backspace annulla un punto.`
+  }
   if (readOnly) {
     // nessun suggerimento di trascinamento
   } else if (tool.type === 'select' && selection?.type === 'node') hint = 'Trascina il nodo selezionato per spostarlo.'
@@ -867,9 +909,9 @@ export default function NetworkMap(props: Props) {
         <MapSearch map={mapInstance} projectId={props.projectId} />
       </div>
       {hint && <div className="map-hint">{hint}</div>}
-      {TOUCH && (tool.type === 'route' || tool.type === 'area' || tool.type === 'cable' || tool.type === 'node') && (
+      {TOUCH && (tool.type === 'route' || tool.type === 'area' || tool.type === 'measure' || tool.type === 'cable' || tool.type === 'node') && (
         <div className="draw-actions">
-          {(tool.type === 'route' || tool.type === 'area') && draftCount > 0 && (
+          {(tool.type === 'route' || tool.type === 'area' || tool.type === 'measure') && draftCount > 0 && (
             <>
               <button className="secondary" onClick={() => controls.current.undo()}>
                 ↶ Punto
