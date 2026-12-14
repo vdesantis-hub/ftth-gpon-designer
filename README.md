@@ -4,9 +4,10 @@ Web app interna per progettare reti FTTH GPON su mappa: dal POP/OLT fino al PTE,
 materiali calcolati dal disegno. Architettura e piano a fasi:
 [documento di progetto](https://claude.ai/artifact/9d3x7ThCgRJo8Hguj6QmAt).
 
-**Stato: fase 4 (budget, controlli, distinta)** — import di civici ed edifici, disegno di nodi e tratte con tubi,
-cavi ottici, splitter con fibre assegnate in automatico, percorso ottico e budget di ogni edificio, controlli di
-progetto e distinta materiali in Excel.
+Comprende import di civici ed edifici, disegno di nodi e tratte con tubi, cavi, splitter con fibre assegnate in
+automatico, giunzioni e ODF, budget ottico, controlli, distinta, documentazione ed export, e per la gestione della
+rete stato degli elementi, storico con annulla, guasti con clienti coinvolti, ricerca OTDR e foto. Il **manuale
+d'uso** per gli utenti è nell'app (link **Manuale** in alto, pagina `/manuale`).
 
 | Parte | Tecnologia |
 | --- | --- |
@@ -44,7 +45,7 @@ L'app è pensata per stare su internet, quindi l'accesso è protetto:
 |---|---|
 | Amministratore | tutto, compresi utenti e registro |
 | Progettista | crea e modifica progetti e rete |
-| Tecnico | vede tutto; modifica solo cartelle, giunzioni e note dei nodi |
+| Tecnico | vede tutto; modifica cartelle, giunzioni, ODF, note dei nodi e stato degli elementi; segnala e chiude guasti; carica foto |
 | Consultazione | vede, stampa la documentazione ed esporta |
 
 L'amministratore crea gli utenti da **Utenti** (in alto a destra): l'app genera una password provvisoria da comunicare a voce, che l'utente cambia al primo accesso. Da lì si cambia email (solo gli amministratori, per sé e per gli altri), ruolo, si disattiva un utente, si reimposta la password o si azzera la verifica in due passi (per chi ha cambiato telefono).
@@ -219,7 +220,7 @@ Invio per chiudere l'area. Si apre un riepilogo: scegli cosa cancellare (nodi, t
 elementi e quali codici verranno cancellati. Contano solo gli elementi interamente dentro l'area. Cancellando nodi o
 tratte si cancellano anche i cavi che vi partono, arrivano o passano, anche se escono dall'area (il riepilogo li
 elenca a parte), e si scollegano i percorsi ottici che li usano. Niente viene cancellato finché non premi
-**Cancella definitivamente**, e l'operazione non si può annullare.
+**Cancella definitivamente**; si rimedia con ↶ Annulla.
 
 ### Tratte lungo le strade
 

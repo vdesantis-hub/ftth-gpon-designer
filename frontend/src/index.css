@@ -1422,3 +1422,98 @@ button.danger:not(.link):disabled {
 .attachments-compact > button.link {
   padding: 0;
 }
+
+/* Manuale d'uso */
+.manual-icon {
+  display: none;
+}
+.manual {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr);
+  gap: 32px;
+  align-items: start;
+}
+.manual-toc {
+  position: sticky;
+  top: 16px;
+}
+.manual-toc h2 {
+  margin-top: 0;
+}
+.manual-toc ol {
+  padding-left: 20px;
+  margin: 0 0 14px;
+  line-height: 1.7;
+}
+.manual-toc a {
+  text-decoration: none;
+}
+.manual-body {
+  max-width: 760px;
+  line-height: 1.55;
+}
+.manual-body section {
+  scroll-margin-top: 16px;
+  margin-bottom: 26px;
+}
+.manual-body h2 {
+  font-size: 20px;
+  margin: 0 0 8px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--border, #e5e7eb);
+}
+.manual-body li {
+  margin-bottom: 6px;
+}
+.manual-table {
+  border-collapse: collapse;
+  margin: 8px 0 12px;
+  width: 100%;
+}
+.manual-table th,
+.manual-table td {
+  border: 1px solid var(--border, #e5e7eb);
+  padding: 6px 10px;
+  text-align: left;
+  vertical-align: top;
+}
+.manual kbd {
+  border: 1px solid #ced4da;
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  padding: 0 5px;
+  font-size: 0.9em;
+  background: #f8f9fa;
+}
+@media (max-width: 900px) {
+  .manual {
+    grid-template-columns: 1fr;
+  }
+  .manual-toc {
+    position: static;
+  }
+  .manual-label {
+    display: none;
+  }
+  .manual-icon {
+    display: inline-grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    border: 1.5px solid currentColor;
+    border-radius: 50%;
+    font-weight: 700;
+  }
+}
+@media print {
+  .header,
+  .manual-toc button {
+    display: none;
+  }
+  .manual {
+    display: block;
+  }
+  .manual-toc {
+    position: static;
+  }
+}

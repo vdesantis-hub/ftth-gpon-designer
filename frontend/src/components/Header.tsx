@@ -10,6 +10,10 @@ export default function Header({ children }: { children?: ReactNode }) {
         FTTH GPON Designer
       </Link>
       <div className="header-middle">{children}</div>
+      <Link to="/manuale" className="header-link" title="Manuale d'uso">
+        <span className="manual-label">Manuale</span>
+        <span className="manual-icon" aria-hidden="true">?</span>
+      </Link>
       {can('utenti') && (
         <Link to="/utenti" className="header-link">
           Utenti

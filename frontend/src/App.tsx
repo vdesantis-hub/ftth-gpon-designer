@@ -1,4 +1,5 @@
 import { Navigate, Route, Routes } from 'react-router-dom'
+import ManualPage from './pages/ManualPage'
 import { useAuth } from './auth'
 import AccountPage from './pages/AccountPage'
 import LoginPage from './pages/LoginPage'
@@ -16,6 +17,7 @@ export default function App() {
       <Route path="/" element={<ProjectsPage />} />
       <Route path="/progetti/:id" element={<ProjectMapPage />} />
       <Route path="/account" element={<AccountPage />} />
+      <Route path="/manuale" element={<ManualPage />} />
       {can('utenti') && <Route path="/utenti" element={<UsersPage />} />}
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
