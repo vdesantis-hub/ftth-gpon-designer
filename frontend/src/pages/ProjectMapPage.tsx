@@ -7,6 +7,8 @@ import { AssignBuildings, BuildingPanel, CablePanel, SplittersSection } from '..
 import Header from '../components/Header'
 import { useAuth } from '../auth'
 import AreaDeleteDialog from '../components/AreaDeleteDialog'
+import AreaStatusDialog from '../components/AreaStatusDialog'
+import { StatusField, StatusLegend } from '../components/StatusField'
 import DocDialog from '../components/DocDialog'
 import ImportDialog from '../components/ImportDialog'
 import SpliceDialog from '../components/SpliceDialog'
@@ -40,6 +42,8 @@ export default function ProjectMapPage() {
   const [error, setError] = useState<string | null>(null)
   const [docArea, setDocArea] = useState<Coordinate[] | null>(null)
   const [deleteArea, setDeleteArea] = useState<Coordinate[] | null>(null)
+  const [statusArea, setStatusArea] = useState<Coordinate[] | null>(null)
+  const [colorBy, setColorBy] = useState<'tipo' | 'stato'>(() => (localStorage.getItem('ftth.colorBy') === 'stato' ? 'stato' : 'tipo'))
   const [docOpen, setDocOpen] = useState(false)
   const [spliceNode, setSpliceNode] = useState<number | null>(null)
   const [toast, setToast] = useState<{ kind: 'ok' | 'error'; text: string; id: number } | null>(null)
@@ -287,6 +291,24 @@ export default function ProjectMapPage() {
         </Link>
         {project && <strong className="project-name">{project.name}</strong>}
       </Header>
+      {statusArea && (
+        <AreaStatusDialog
+          projectId={projectId}
+          area={statusArea}
+          onRedraw={() => {
+            setStatusArea(null)
+            chooseTool({ type: 'area', purpose: 'status' })
+          }}
+          onClose={() => setStatusArea(null)}
+          onDone={(s) => {
+            setStatusArea(null)
+            reloadNetwork()
+            setColorBy('stato')
+            localStorage.setItem('ftth.colorBy', 'stato')
+            setToast({ kind: 'ok', text: `Stato aggiornato su ${s.nodi + s.tratte + s.cavi} elementi.`, id: Date.now() })
+          }}
+        />
+      )}
       {deleteArea && (
         <AreaDeleteDialog
           projectId={projectId}
@@ -395,14 +417,38 @@ export default function ProjectMapPage() {
                 }
               />
 
+              <div className="color-by">
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={colorBy === 'stato'}
+                    onChange={(e) => {
+                      const v = e.target.checked ? 'stato' : 'tipo'
+                      setColorBy(v)
+                      localStorage.setItem('ftth.colorBy', v)
+                    }}
+                  />
+                  Colora nodi, tratte e cavi per stato
+                </label>
+                {colorBy === 'stato' && <StatusLegend />}
+              </div>
+
               {canDraw ? (
                 <Toolbar tool={tool} onChange={chooseTool} roads={roadsAvailable ? roads : undefined} onRoadsChange={setRoads} />
               ) : (
                 <p className="notice small">
-                  Accesso in {canSplice ? 'manutenzione: puoi modificare cartelle, giunzioni e note dei nodi' : 'sola consultazione'}.
+                  Accesso in {canSplice ? 'manutenzione: puoi modificare cartelle, giunzioni, note dei nodi e stato di nodi, tratte e cavi' : 'sola consultazione'}.
                 </p>
               )}
 
+              {selectedNode && (
+                <StatusField
+                  key={`ns${selectedNode.properties.id}-${networkKey}`}
+                  value={selectedNode.properties.status}
+                  disabled={!canSplice}
+                  onChange={(status) => act(() => api.updateNode(projectId, selectedNode.properties.id, { status }), 'Stato aggiornato')}
+                />
+              )}
               {selectedNode && (
                 <NodePanel
                   key={`n${selectedNode.properties.id}-${networkKey}`}
@@ -441,6 +487,13 @@ export default function ProjectMapPage() {
                 </NodePanel>
               )}
               {selectedCable && (
+                <StatusField
+                  value={selectedCable.properties.status}
+                  disabled={!canSplice}
+                  onChange={(status) => act(() => api.updateCable(projectId, selectedCable.properties.id, { status }), 'Stato aggiornato')}
+                />
+              )}
+              {selectedCable && (
                 <fieldset className="plain" disabled={!canDraw}>
                 <CablePanel
                   key={`c${selectedCable.properties.id}-${networkKey}`}
@@ -456,6 +509,13 @@ export default function ProjectMapPage() {
                 </fieldset>
               )}
               {selectedBuildingId !== null && <BuildingPanel path={opticalPath} />}
+              {selectedRoute && (
+                <StatusField
+                  value={selectedRoute.properties.status}
+                  disabled={!canSplice}
+                  onChange={(status) => act(() => api.updateRoute(projectId, selectedRoute.properties.id, { status }), 'Stato aggiornato')}
+                />
+              )}
               {selectedRoute && (
                 <fieldset className="plain" disabled={!canDraw}>
                 <RoutePanel
@@ -547,7 +607,8 @@ export default function ProjectMapPage() {
           bbox={project?.bbox ?? null}
           tool={tool}
           selection={selection}
-          area={docArea ?? deleteArea}
+          area={docArea ?? deleteArea ?? statusArea}
+          colorBy={colorBy}
           referenceLayers={referenceLayers}
           onViewChange={(bbox) => {
             view.current = bbox
@@ -556,6 +617,10 @@ export default function ProjectMapPage() {
             setTool({ type: 'select' })
             if (tool.type === 'area' && tool.purpose === 'delete') {
               setDeleteArea(coords)
+              return
+            }
+            if (tool.type === 'area' && tool.purpose === 'status') {
+              setStatusArea(coords)
               return
             }
             setDocArea(coords)

@@ -12,6 +12,7 @@ import {
   LAYING_COLORS,
   LAYING_LABELS,
   NODE_COLORS,
+  STATUS_COLORS,
   NODE_LABELS,
   pathLength,
   type Cables,
@@ -91,6 +92,8 @@ interface Props {
   referenceLayers?: ReferenceLayer[]
   /** Riquadro visibile (ovest, sud, est, nord), a ogni spostamento della mappa. */
   onViewChange?: (bbox: [number, number, number, number]) => void
+  /** Colori di nodi, tratte e cavi: per tipo (predefinito) o per stato. */
+  colorBy?: 'tipo' | 'stato'
 }
 
 type RouteEdit = { id: number; coords: Coordinate[]; startLocked: boolean; endLocked: boolean }
@@ -153,7 +156,7 @@ function showReferencePopup(m: maplibregl.Map, e: MapMouseEvent) {
 }
 
 export default function NetworkMap(props: Props) {
-  const { buildings, footprints, network, cables, drops, bbox, focus, tool, selection, area, readOnly } = props
+  const { buildings, footprints, network, cables, drops, bbox, focus, tool, selection, area, readOnly, colorBy = 'tipo' } = props
   const container = useRef<HTMLDivElement>(null)
   const map = useRef<maplibregl.Map | null>(null)
   const [ready, setReady] = useState(false)
@@ -710,6 +713,16 @@ export default function NetworkMap(props: Props) {
 
   useEffect(() => {
     if (!ready) return
+    const m = map.current!
+    const byStatus = colorBy === 'stato'
+    const status = matchExpression(STATUS_COLORS, 'status', STATUS_COLORS.progetto)
+    m.setPaintProperty('routes', 'line-color', byStatus ? status : matchExpression(LAYING_COLORS, 'laying', '#333'))
+    m.setPaintProperty('nodes', 'circle-color', byStatus ? status : matchExpression(NODE_COLORS, 'kind', '#333'))
+    m.setPaintProperty('cables', 'line-color', byStatus ? status : ['case', ['<=', ['get', 'fiber_count'], 2], '#6c757d', '#212529'])
+  }, [ready, colorBy])
+
+  useEffect(() => {
+    if (!ready) return
     ;(map.current!.getSource('footprints') as GeoJSONSource).setData(footprints ?? EMPTY)
   }, [ready, footprints])
 
@@ -876,7 +889,9 @@ export default function NetworkMap(props: Props) {
       draftCount < 3
         ? tool.purpose === 'delete'
           ? "Cancella: clic per i vertici dell'area da svuotare (almeno 3). Prima di cancellare vedrai il riepilogo. Esc annulla."
-          : "Documentazione: clic per i vertici dell'area da stampare (almeno 3). Esc annulla."
+          : tool.purpose === 'status'
+            ? "Stato: clic per i vertici dell'area (almeno 3). Poi scegli lo stato da dare agli elementi. Esc annulla."
+            : "Documentazione: clic per i vertici dell'area da stampare (almeno 3). Esc annulla."
         : "Clic per altri vertici, doppio clic o Invio per chiudere l'area, Backspace annulla un vertice."
   if (tool.type === 'measure') {
     const fmt = (m: number) => (m >= 1000 ? `${(m / 1000).toLocaleString('it-IT', { maximumFractionDigits: 3 })} km` : `${m.toLocaleString('it-IT', { maximumFractionDigits: 1 })} m`)

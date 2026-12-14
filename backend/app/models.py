@@ -108,6 +108,7 @@ class Building(Base):
     project: Mapped[Project] = relationship(back_populates="buildings")
 
 
+# Stato di nodi, tratte e cavi: progetto, in_costruzione, in_esercizio, guasto, dismesso (ElementStatus).
 # Tipi di nodo (pop, armadio, muffola, pte, pozzetto, palo, ont) e di posa (scavo, minitrincea,
 # aereo, esistente): i valori ammessi sono in app/schemas.py (NodeKind, LayingType).
 
@@ -121,6 +122,7 @@ class Node(Base):
     code: Mapped[str | None] = mapped_column(String(64))
     notes: Mapped[str | None] = mapped_column(String(1000))
     attributes: Mapped[dict] = mapped_column(JSONB, default=dict)
+    status: Mapped[str] = mapped_column(String(16), default="progetto", server_default="progetto")
     location = mapped_column(Geometry("POINT", srid=SRID), nullable=False)
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
@@ -135,6 +137,7 @@ class Route(Base):
     laying: Mapped[str] = mapped_column(String(16))
     depth_cm: Mapped[int | None]
     notes: Mapped[str | None] = mapped_column(String(1000))
+    status: Mapped[str] = mapped_column(String(16), default="progetto", server_default="progetto")
     geom = mapped_column(Geometry("LINESTRING", srid=SRID), nullable=False)
     length_m: Mapped[float]
     start_node_id: Mapped[int | None] = mapped_column(ForeignKey("nodes.id", ondelete="SET NULL"), index=True)
@@ -175,6 +178,7 @@ class Cable(Base):
     end_node_id: Mapped[int] = mapped_column(ForeignKey("nodes.id", ondelete="CASCADE"), index=True)
     slack_m: Mapped[float] = mapped_column(default=0)  # scorta totale
     notes: Mapped[str | None] = mapped_column(String(1000))
+    status: Mapped[str] = mapped_column(String(16), default="progetto", server_default="progetto")
 
     segments: Mapped[list["CableRoute"]] = relationship(
         back_populates="cable", cascade="all, delete-orphan", passive_deletes=True, order_by="CableRoute.seq"

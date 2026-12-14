@@ -111,11 +111,15 @@ class NodeCreate(BaseModel):
     _coords = field_validator("coordinates")(_check_coordinate)
 
 
+ElementStatus = Literal["progetto", "in_costruzione", "in_esercizio", "guasto", "dismesso"]
+
+
 class NodeUpdate(BaseModel):
     coordinates: Coordinate | None = None
     code: str | None = Field(default=None, max_length=64)
     notes: str | None = Field(default=None, max_length=1000)
     attributes: dict[str, Any] | None = None
+    status: ElementStatus | None = None
 
     @field_validator("coordinates")
     @classmethod
@@ -158,6 +162,7 @@ class RouteUpdate(BaseModel):
     depth_cm: int | None = Field(default=None, ge=0, le=1000)
     notes: str | None = Field(default=None, max_length=1000)
     ducts: list[DuctIn] | None = None
+    status: ElementStatus | None = None
     # Nuovo tracciato: gli estremi agganciati a un nodo restano sul nodo.
     coordinates: list[Coordinate] | None = Field(default=None, min_length=2)
 
@@ -211,6 +216,7 @@ class CableUpdate(BaseModel):
     cable_type: str | None = Field(default=None, max_length=32)
     slack_m: float | None = Field(default=None, ge=0, le=10000)
     notes: str | None = Field(default=None, max_length=1000)
+    status: ElementStatus | None = None
 
 
 SplitterRatio = Literal[2, 4, 8, 16, 32, 64]
@@ -420,4 +426,16 @@ class AreaDeleteIn(BaseModel):
 
     area: AreaPolygon
     types: list[AreaDeleteType] = Field(min_length=1)
+    confirm: bool = False
+
+
+AreaStatusType = Literal["nodi", "tratte", "cavi"]
+
+
+class AreaStatusIn(BaseModel):
+    """Stato da dare a nodi, tratte e cavi interamente dentro un'area."""
+
+    area: AreaPolygon
+    status: ElementStatus
+    types: list[AreaStatusType] = Field(min_length=1)
     confirm: bool = False

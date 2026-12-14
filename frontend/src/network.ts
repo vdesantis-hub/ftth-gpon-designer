@@ -16,6 +16,23 @@ export const NODE_LABELS: Record<NodeKind, string> = {
   ont: 'ONT cliente',
 }
 
+export type ElementStatus = 'progetto' | 'in_costruzione' | 'in_esercizio' | 'guasto' | 'dismesso'
+export const ELEMENT_STATUSES: ElementStatus[] = ['progetto', 'in_costruzione', 'in_esercizio', 'guasto', 'dismesso']
+export const STATUS_LABELS: Record<ElementStatus, string> = {
+  progetto: 'In progetto',
+  in_costruzione: 'In costruzione',
+  in_esercizio: 'In esercizio',
+  guasto: 'Guasto',
+  dismesso: 'Dismesso',
+}
+export const STATUS_COLORS: Record<ElementStatus, string> = {
+  progetto: '#4dabf7',
+  in_costruzione: '#f59f00',
+  in_esercizio: '#2f9e44',
+  guasto: '#e03131',
+  dismesso: '#adb5bd',
+}
+
 export const NODE_COLORS: Record<NodeKind, string> = {
   pop: '#7048e8',
   armadio: '#1c7ed6',
@@ -53,6 +70,7 @@ export interface NodeProps {
   kind: NodeKind
   code: string | null
   notes: string | null
+  status: ElementStatus
   attributes: Record<string, unknown>
 }
 
@@ -61,6 +79,7 @@ export interface RouteProps {
   laying: LayingType
   depth_cm: number | null
   notes: string | null
+  status: ElementStatus
   length_m: number
   start_node_id: number | null
   end_node_id: number | null
@@ -97,6 +116,7 @@ export interface CableProps {
   start_code: string | null
   end_code: string | null
   notes: string | null
+  status: ElementStatus
   route_ids: number[]
 }
 
@@ -166,7 +186,7 @@ export type Tool =
   | { type: 'node'; kind: NodeKind }
   | { type: 'route'; laying: LayingType }
   | { type: 'cable'; fiberCount: number }
-  | { type: 'area'; purpose?: 'delete' }
+  | { type: 'area'; purpose?: 'delete' | 'status' }
   | { type: 'measure' }
 
 export type Selection =

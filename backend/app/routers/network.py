@@ -56,6 +56,7 @@ def _node_feature(node: Node, geojson: str) -> dict:
             "code": node.code,
             "notes": node.notes,
             "attributes": node.attributes,
+            "status": node.status,
         },
     }
 
@@ -70,6 +71,7 @@ def _route_feature(route: Route, geojson: str) -> dict:
             "laying": route.laying,
             "depth_cm": route.depth_cm,
             "notes": route.notes,
+            "status": route.status,
             "length_m": round(route.length_m, 2),
             "start_node_id": route.start_node_id,
             "end_node_id": route.end_node_id,
@@ -173,10 +175,12 @@ def update_node(
 ) -> dict:
     node, _geo = _load_node(db, project_id, node_id)
     changes = data.model_dump(exclude_unset=True)
-    # Il tecnico (senza permesso di disegno) può cambiare solo le note.
-    if not has_permission(user, "disegno") and set(changes) - {"notes"}:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Il tuo ruolo permette di modificare solo le note del nodo")
-    for key in ("code", "notes", "attributes"):
+    # Il tecnico (senza permesso di disegno) può cambiare solo le note e lo stato.
+    if not has_permission(user, "disegno") and set(changes) - {"notes", "status"}:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Il tuo ruolo permette di modificare solo note e stato del nodo")
+    if changes.get("status", "") is None:
+        raise HTTPException(status_code=422, detail="Lo stato è obbligatorio")
+    for key in ("code", "notes", "attributes", "status"):
         if key in changes:
             setattr(node, key, changes[key])
     if data.coordinates is not None:
@@ -250,14 +254,16 @@ def create_route(project_id: int, data: RouteCreate, _: User = Depends(get_curre
 
 @router.patch("/routes/{route_id}")
 def update_route(
-    project_id: int, route_id: int, data: RouteUpdate, _: User = Depends(get_current_user), db: Session = Depends(get_db)
+    project_id: int, route_id: int, data: RouteUpdate, user: User = Depends(get_current_user), db: Session = Depends(get_db)
 ) -> dict:
     route, _geo = _load_route(db, project_id, route_id)
     changes = data.model_dump(exclude_unset=True)
-    for key in ("laying", "depth_cm", "notes"):
+    if not has_permission(user, "disegno") and set(changes) - {"status"}:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Il tuo ruolo permette di modificare solo lo stato della tratta")
+    for key in ("laying", "depth_cm", "notes", "status"):
         if key in changes:
-            if key == "laying" and changes[key] is None:
-                raise HTTPException(status_code=422, detail="Il tipo di posa è obbligatorio")
+            if key in ("laying", "status") and changes[key] is None:
+                raise HTTPException(status_code=422, detail="Il tipo di posa e lo stato sono obbligatori")
             setattr(route, key, changes[key])
     if data.ducts is not None:
         route.ducts = [Duct(**d.model_dump()) for d in data.ducts]

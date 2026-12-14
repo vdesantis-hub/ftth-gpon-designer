@@ -73,6 +73,7 @@ import type {
   DesignRules,
   Cables,
   Coordinate,
+  ElementStatus,
   Duct,
   LayingType,
   Network,
@@ -178,7 +179,7 @@ export const api = {
   updateNode: (
     projectId: number,
     nodeId: number,
-    changes: { coordinates?: Coordinate; code?: string | null; notes?: string | null; attributes?: Record<string, unknown> },
+    changes: { coordinates?: Coordinate; code?: string | null; notes?: string | null; attributes?: Record<string, unknown>; status?: ElementStatus },
   ) => request<NodeFeature>(`/projects/${projectId}/nodes/${nodeId}`, { method: 'PATCH', body: JSON.stringify(changes) }),
   deleteNode: (projectId: number, nodeId: number) =>
     request<void>(`/projects/${projectId}/nodes/${nodeId}`, { method: 'DELETE' }),
@@ -194,7 +195,7 @@ export const api = {
   updateRoute: (
     projectId: number,
     routeId: number,
-    changes: { laying?: LayingType; depth_cm?: number | null; notes?: string | null; ducts?: Duct[]; coordinates?: Coordinate[] },
+    changes: { laying?: LayingType; depth_cm?: number | null; notes?: string | null; ducts?: Duct[]; coordinates?: Coordinate[]; status?: ElementStatus },
   ) =>
     request<RouteFeature>(`/projects/${projectId}/routes/${routeId}`, { method: 'PATCH', body: JSON.stringify(changes) }),
   splitRouteEvery: (projectId: number, routeId: number, intervalM: number) =>
@@ -212,6 +213,11 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ area: { type: 'Polygon', coordinates: [[...area, area[0]]] }, types, confirm }),
     }),
+  areaStatus: (projectId: number, area: Coordinate[], status: ElementStatus, types: AreaStatusType[], confirm: boolean) =>
+    request<AreaStatusSummary>(`/projects/${projectId}/area-status`, {
+      method: 'POST',
+      body: JSON.stringify({ area: { type: 'Polygon', coordinates: [[...area, area[0]]] }, status, types, confirm }),
+    }),
   deleteRoute: (projectId: number, routeId: number) =>
     request<void>(`/projects/${projectId}/routes/${routeId}`, { method: 'DELETE' }),
 
@@ -224,7 +230,7 @@ export const api = {
   updateCable: (
     projectId: number,
     cableId: number,
-    changes: { code?: string; fiber_count?: number; cable_type?: string; slack_m?: number; notes?: string | null },
+    changes: { code?: string; fiber_count?: number; cable_type?: string; slack_m?: number; notes?: string | null; status?: ElementStatus },
   ) => request<CableFeature>(`/projects/${projectId}/cables/${cableId}`, { method: 'PATCH', body: JSON.stringify(changes) }),
   deleteCable: (projectId: number, cableId: number) =>
     request<void>(`/projects/${projectId}/cables/${cableId}`, { method: 'DELETE' }),
@@ -507,5 +513,15 @@ export interface AreaDeleteSummary {
   codici_nodi: string[]
   codici_cavi: string[]
   codici_cavi_collegati: string[]
+  confirmed: boolean
+}
+
+export type AreaStatusType = 'nodi' | 'tratte' | 'cavi'
+
+export interface AreaStatusSummary {
+  nodi: number
+  tratte: number
+  cavi: number
+  status: ElementStatus
   confirmed: boolean
 }

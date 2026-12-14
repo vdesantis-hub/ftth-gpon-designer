@@ -161,6 +161,13 @@ ortofoto imposta `VITE_ORTHO_TILES` con un servizio di cui hai i diritti d'uso.
   divide in tratte più corte con la stessa posa, profondità, tubi e note. I cavi che la percorrevano passano dalle nuove
   tratte. La lunghezza della tratta è nel titolo della scheda (es. "Tratta · 367 m").
 
+### Stato degli elementi
+
+Nodi, tratte e cavi hanno uno stato: in progetto (predefinito), in costruzione, in esercizio, guasto, dismesso. Si
+cambia dalla scheda dell'elemento selezionato (anche il ruolo Tecnico può farlo) oppure per tutti gli elementi di
+un'area con **Stato in un'area**. Con **Colora nodi, tratte e cavi per stato** la mappa usa i colori dello stato al
+posto di quelli del tipo. Lo stato è anche negli export GIS (campo `stato`).
+
 ### Cancella in un'area
 
 **🗑 Cancella in un'area** (in cima agli strumenti, solo per chi può disegnare): clic per i vertici, doppio clic o

@@ -1,7 +1,7 @@
 """Ruoli e permessi. Il server controlla ogni richiesta in base a metodo e indirizzo.
 
 - lettura: vedere progetti e mappe, stampare la documentazione, esportare
-- giunzioni: cartelle, giunzioni e ODF nei nodi, note dei nodi
+- giunzioni: cartelle, giunzioni e ODF nei nodi, note dei nodi, stato di nodi, tratte e cavi
 - disegno: creare, modificare ed eliminare progetti, rete, cavi, splitter, edifici, regole
 - utenti: gestire gli utenti e leggere il registro
 """
@@ -37,6 +37,8 @@ _WRITE_RULES: list[tuple[str, re.Pattern[str], str]] = [
     ("DELETE", re.compile(rf"^{_P}/(odfs|odf-ports|odf-patches)/\d+$"), "giunzioni"),
     # Il tecnico può cambiare solo le note del nodo: lo verifica l'endpoint.
     ("PATCH", re.compile(rf"^{_P}/nodes/\d+$"), "giunzioni"),
+    # Il tecnico può cambiare lo stato di tratte e cavi (guasti, messa in esercizio): lo verifica l'endpoint.
+    ("PATCH", re.compile(rf"^{_P}/(routes|cables)/\d+$"), "giunzioni"),
 ]
 _ADMIN = re.compile(r"^/api/(users|audit)(/|$)")
 

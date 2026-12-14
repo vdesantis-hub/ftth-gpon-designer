@@ -1,21 +1,22 @@
-"""Cancellazione di tutto ciò che sta dentro un'area disegnata sulla mappa, con riepilogo prima di confermare."""
+"""Operazioni su tutto ciò che sta dentro un'area disegnata sulla mappa (cancellazione, cambio di stato),
+con riepilogo prima di confermare."""
 
 from fastapi import APIRouter, Depends, HTTPException
 from geoalchemy2.shape import from_shape
 from shapely.geometry import Polygon
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.models import SRID, Building, Cable, CableRoute, Link, LinkFiber, Node, Route, User
 from app.routers.projects import get_project_or_404
-from app.schemas import AreaDeleteIn
+from app.schemas import AreaDeleteIn, AreaStatusIn
 from app.security import get_current_user
 
 router = APIRouter(prefix="/api/projects/{project_id}", tags=["network"])
 
 
-def _polygon(data: AreaDeleteIn):
+def _polygon(data: AreaDeleteIn | AreaStatusIn):
     ring = [tuple(c) for c in data.area.coordinates[0]]
     if len(ring) < 3:
         raise HTTPException(422, "L'area deve avere almeno tre vertici")
@@ -25,6 +26,14 @@ def _polygon(data: AreaDeleteIn):
     if polygon.is_empty or polygon.area == 0:
         raise HTTPException(422, "L'area disegnata non è valida")
     return from_shape(polygon, srid=SRID)
+
+
+def _cables_within(db: Session, project_id: int, area) -> list[Cable]:
+    """Cavi con tutte le tratte dentro l'area."""
+    outside = select(CableRoute.cable_id).join(Route, Route.id == CableRoute.route_id).where(~func.ST_Within(Route.geom, area))
+    return list(db.scalars(
+        select(Cable).where(Cable.project_id == project_id, Cable.id.in_(select(CableRoute.cable_id)), Cable.id.not_in(outside))
+    ))
 
 
 def _codes(values) -> list[str]:
@@ -56,14 +65,7 @@ def area_delete(project_id: int, data: AreaDeleteIn, _: User = Depends(get_curre
     node_ids = {n.id for n in nodes}
     route_ids = {r.id for r in routes}
 
-    cables: dict[int, Cable] = {}
-    if "cavi" in types:
-        # Cavo dentro l'area: tutte le sue tratte sono dentro.
-        outside = select(CableRoute.cable_id).join(Route, Route.id == CableRoute.route_id).where(~func.ST_Within(Route.geom, area))
-        for c in db.scalars(
-            select(Cable).where(Cable.project_id == project_id, Cable.id.in_(select(CableRoute.cable_id)), Cable.id.not_in(outside))
-        ):
-            cables[c.id] = c
+    cables: dict[int, Cable] = {c.id: c for c in _cables_within(db, project_id, area)} if "cavi" in types else {}
     chosen = set(cables)
     # Cavi che finiscono su un nodo cancellato o passano da una tratta cancellata.
     dependent = []
@@ -107,5 +109,30 @@ def area_delete(project_id: int, data: AreaDeleteIn, _: User = Depends(get_curre
         db.execute(delete(Building).where(Building.id.in_(buildings)))
     if node_ids:
         db.execute(delete(Node).where(Node.id.in_(node_ids)))
+    db.commit()
+    return {**summary, "confirmed": True}
+
+
+@router.post("/area-status")
+def area_status(project_id: int, data: AreaStatusIn, _: User = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
+    """Riepilogo (confirm=false) o cambio di stato (confirm=true) di nodi, tratte e cavi tutti dentro l'area."""
+    get_project_or_404(project_id, db)
+    area = _polygon(data)
+    types = set(data.types)
+    node_ids = (
+        list(db.scalars(select(Node.id).where(Node.project_id == project_id, func.ST_Within(Node.location, area))))
+        if "nodi" in types else []
+    )
+    route_ids = (
+        list(db.scalars(select(Route.id).where(Route.project_id == project_id, func.ST_Within(Route.geom, area))))
+        if "tratte" in types else []
+    )
+    cable_ids = [c.id for c in _cables_within(db, project_id, area)] if "cavi" in types else []
+    summary = {"nodi": len(node_ids), "tratte": len(route_ids), "cavi": len(cable_ids), "status": data.status, "confirmed": False}
+    if not data.confirm:
+        return summary
+    for model, ids in ((Node, node_ids), (Route, route_ids), (Cable, cable_ids)):
+        if ids:
+            db.execute(update(model).where(model.id.in_(ids)).values(status=data.status))
     db.commit()
     return {**summary, "confirmed": True}

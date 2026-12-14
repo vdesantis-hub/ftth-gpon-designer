@@ -20,7 +20,7 @@ from app.schemas import (
     SplitterInput,
     SplitterOut,
 )
-from app.security import get_current_user
+from app.security import get_current_user, has_permission
 from app.services.design import compute_budget, project_rules
 from app.services.fiber import (
     SPLITTER_LOSS_DB,
@@ -90,6 +90,7 @@ def _cable_feature(db: Session, cable: Cable, codes: dict[int, str]) -> dict:
             "start_code": codes.get(cable.start_node_id),
             "end_code": codes.get(cable.end_node_id),
             "notes": cable.notes,
+            "status": cable.status,
             "route_ids": [s.route_id for s in cable.segments],
         },
     }
@@ -139,10 +140,12 @@ def create_cable(project_id: int, data: CableCreate, _: User = Depends(get_curre
 
 @router.patch("/cables/{cable_id}")
 def update_cable(
-    project_id: int, cable_id: int, data: CableUpdate, _: User = Depends(get_current_user), db: Session = Depends(get_db)
+    project_id: int, cable_id: int, data: CableUpdate, user: User = Depends(get_current_user), db: Session = Depends(get_db)
 ) -> dict:
     cable = _cable(db, project_id, cable_id)
     changes = data.model_dump(exclude_unset=True)
+    if not has_permission(user, "disegno") and set(changes) - {"status"}:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Il tuo ruolo permette di modificare solo lo stato del cavo")
     if "fiber_count" in changes:
         used = used_fibers(db, cable_id)
         if used and changes["fiber_count"] < max(used):

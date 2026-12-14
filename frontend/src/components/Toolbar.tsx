@@ -29,6 +29,7 @@ export default function Toolbar({ tool, onChange, roads, onRoadsChange }: Props)
       <div className="tool-grid">
         {button({ type: 'select' }, 'Seleziona')}
         {button({ type: 'measure' }, '📏 Misura distanza')}
+        {button({ type: 'area', purpose: 'status' }, "Stato in un'area")}
         {button({ type: 'area', purpose: 'delete' }, "🗑 Cancella in un'area")}
       </div>
       <h3>Nodi</h3>

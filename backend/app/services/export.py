@@ -59,9 +59,9 @@ def utm_epsg(lon: float, lat: float) -> int:
 
 COLUMNS = {
     "edifici": ["id", "indirizzo", "civico", "ui", "pte_id", "pte", "drop_m", "esito", "perdita_db", "riserva_db"],
-    "nodi": ["id", "tipo", "codice", "splitter", "porte_pon", "note"],
-    "tratte": ["id", "posa", "lungh_m", "prof_cm", "tubi", "da", "a"],
-    "cavi": ["codice", "fibre", "fibre_uso", "tipo", "lungh_m", "da", "a"],
+    "nodi": ["id", "tipo", "codice", "stato", "splitter", "porte_pon", "note"],
+    "tratte": ["id", "posa", "stato", "lungh_m", "prof_cm", "tubi", "da", "a"],
+    "cavi": ["codice", "fibre", "fibre_uso", "tipo", "stato", "lungh_m", "da", "a"],
     "collegamenti": ["edificio", "pte", "ui", "lungh_m"],
 }
 GEOMETRY_TYPES = {"edifici": "Point", "nodi": "Point", "tratte": "LineString", "cavi": "LineString", "collegamenti": "LineString"}
@@ -110,6 +110,7 @@ def build_layers(db: Session, project_id: int, paths: list[dict], area=None) -> 
                 "id": n.id,
                 "tipo": n.kind,
                 "codice": n.code,
+                "stato": n.status,
                 "splitter": ", ".join(splitters[n.id]) or None,
                 "porte_pon": pon_ports(n) if n.kind == "pop" else None,
                 "note": n.notes,
@@ -127,6 +128,7 @@ def build_layers(db: Session, project_id: int, paths: list[dict], area=None) -> 
             {
                 "id": r.id,
                 "posa": r.laying,
+                "stato": r.status,
                 "lungh_m": round(r.length_m, 1),
                 "prof_cm": r.depth_cm,
                 "tubi": " + ".join(ducts[r.id]) or None,
@@ -152,6 +154,7 @@ def build_layers(db: Session, project_id: int, paths: list[dict], area=None) -> 
                 "fibre": c.fiber_count,
                 "fibre_uso": len(used_fibers(db, c.id)),
                 "tipo": c.cable_type,
+                "stato": c.status,
                 "lungh_m": round(cable_length(db, c), 1),
                 "da": codes.get(c.start_node_id),
                 "a": codes.get(c.end_node_id),

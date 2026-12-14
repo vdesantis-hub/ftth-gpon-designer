@@ -1186,3 +1186,43 @@ button.danger:disabled {
 .area-delete-summary li {
   margin-bottom: 4px;
 }
+
+/* Stato degli elementi */
+.status-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-top: 10px;
+  padding-bottom: 10px;
+}
+.status-field label {
+  flex: 1;
+  margin: 0;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+.status-field select {
+  flex: 1;
+  min-width: 0;
+}
+.status-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 4px 0 0;
+}
+.status-legend > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.area-delete-types .count {
+  margin-left: auto;
+}
+.color-by {
+  margin: 4px 0 10px;
+}
+.color-by label.check {
+  margin-bottom: 0;
+}
