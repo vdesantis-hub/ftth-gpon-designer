@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import geopandas as gpd
+import shapely
 import pyogrio
 from shapely.geometry import MultiPolygon, Point, Polygon
 from shapely.geometry.base import BaseGeometry
@@ -70,6 +71,10 @@ def _clean_str(value) -> str | None:
     return text or None
 
 
+def _cut(value: str | None, size: int) -> str | None:
+    return value[:size] if value else value
+
+
 def _to_units(value) -> int | None:
     text = _clean_str(value)
     if text is None:
@@ -93,6 +98,9 @@ def _json_safe(value):
 def _split_geometry(geom: BaseGeometry) -> tuple[Point, MultiPolygon | None] | None:
     if not isinstance(geom, BaseGeometry) or geom.is_empty:
         return None
+    # Le sagome con quota (3D, es. edifici con altezza) diventano piane.
+    if geom.has_z:
+        geom = shapely.force_2d(geom)
     if isinstance(geom, Point):
         return Point(geom.x, geom.y), None
     if isinstance(geom, Polygon):
@@ -168,10 +176,10 @@ def parse_buildings(
             ParsedBuilding(
                 location=location,
                 footprint=footprint,
-                address=_clean_str(row[addr]) if addr else None,
-                house_number=_clean_str(row[num]) if num else None,
+                address=_cut(_clean_str(row[addr]), 255) if addr else None,
+                house_number=_cut(_clean_str(row[num]), 32) if num else None,
                 units=units,
-                kind=_clean_str(row[kind]) if kind else None,
+                kind=_cut(_clean_str(row[kind]), 32) if kind else None,
                 attributes={c: _json_safe(row[c]) for c in columns},
             )
         )

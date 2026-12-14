@@ -2,9 +2,11 @@
 di riferimento oppure come edifici e civici del progetto."""
 
 import json
+import logging
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import func, select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
@@ -18,6 +20,7 @@ from app.services import wfs
 from app.services.building_import import ImportErrorMsg, parse_buildings
 
 router = APIRouter(tags=["wfs"])
+log = logging.getLogger(__name__)
 
 # Colori assegnati a rotazione ai nuovi strati.
 PALETTE = ["#e8590c", "#0c8599", "#9c36b5", "#2f9e44", "#c2255c", "#1971c2", "#f08c00", "#5c940d"]
@@ -90,7 +93,14 @@ def download(project_id: int, data: WfsDownload, _: User = Depends(get_current_u
             parsed = parse_buildings(gdf, default_units=data.default_units)
         except ImportErrorMsg as exc:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
-        result = save_buildings(db, project_id, parsed, data.replace)
+        try:
+            result = save_buildings(db, project_id, parsed, data.replace)
+        except SQLAlchemyError as exc:
+            db.rollback()
+            log.exception("Salvataggio degli edifici da WFS non riuscito")
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_CONTENT, f"Edifici non salvati: {str(exc.orig or exc).splitlines()[0][:300]}"
+            ) from exc
         if note:
             result.warnings.append(note)
         return {"target": "edifici", "result": result.model_dump()}

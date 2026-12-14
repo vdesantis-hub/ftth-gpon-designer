@@ -26,6 +26,12 @@ EDIFICI = {
             "geometry": {"type": "Polygon", "coordinates": [[[12.49, 41.89], [12.4902, 41.89], [12.4902, 41.8902], [12.49, 41.8902], [12.49, 41.89]]]},
             "properties": {"indirizzo": "Via del Corso", "civico": "1", "ui": 12, "data": "2020-01-01"},
         },
+        {
+            "type": "Feature",
+            "id": "e.3",
+            "geometry": {"type": "MultiPolygon", "coordinates": [[[[12.492, 41.89, 20.5], [12.4922, 41.89, 20.5], [12.4922, 41.8902, 20.5], [12.492, 41.8902, 20.5], [12.492, 41.89, 20.5]]]]},
+            "properties": {"indirizzo": "Via " + "lunghissima " * 40, "civico": "1234567890" * 5, "ui": 3, "data": None},
+        },
         {"type": "Feature", "id": "e.2", "geometry": {"type": "Point", "coordinates": [12.491, 41.891]}, "properties": {"indirizzo": "Via del Corso", "civico": "3", "ui": None, "data": None}},
     ],
     "crs": {"type": "name", "properties": {"name": "urn:ogc:def:crs:EPSG::4326"}},
@@ -82,13 +88,13 @@ def test_download_reference_layer(client, user_headers, fake_wfs):
     r = _download(client, user_headers, pid)
     assert r.status_code == 201, r.text
     layer = r.json()["layer"]
-    assert layer["name"] == "Edifici 2020" and layer["feature_count"] == 2 and layer["source"] == "Geoportale Roma Capitale"
+    assert layer["name"] == "Edifici 2020" and layer["feature_count"] == 3 and layer["source"] == "Geoportale Roma Capitale"
     params = fake_wfs[-1][1]
     assert params["srsName"] == "EPSG:4326" and params["bbox"] == "12.48,41.88,12.5,41.9,EPSG:4326"
     assert params["outputFormat"] == "application/json" and params["maxFeatures"] == 5000
 
     layers = client.get(f"/api/projects/{pid}/reference-layers", headers=user_headers).json()
-    assert len(layers) == 1 and len(layers[0]["data"]["features"]) == 2
+    assert len(layers) == 1 and len(layers[0]["data"]["features"]) == 3
     assert layers[0]["data"]["features"][0]["geometry"]["type"] == "Polygon"
 
     lid = layer["id"]
@@ -103,9 +109,12 @@ def test_download_as_buildings(client, user_headers, fake_wfs):
     pid = client.post("/api/projects", json={"name": "Roma"}, headers=user_headers).json()["id"]
     r = _download(client, user_headers, pid, target="edifici", default_units=2)
     assert r.status_code == 201, r.text
-    assert r.json()["result"]["imported"] == 2
+    assert r.json()["result"]["imported"] == 3
     buildings = client.get(f"/api/projects/{pid}/buildings", headers=user_headers).json()["features"]
-    assert sorted(b["properties"]["units"] for b in buildings) == [2, 12]
+    assert sorted(b["properties"]["units"] for b in buildings) == [2, 3, 12]
+    # La sagoma 3D è stata salvata piana.
+    footprints = client.get(f"/api/projects/{pid}/buildings/footprints", headers=user_headers).json()["features"]
+    assert len(footprints) == 2
     assert client.get(f"/api/projects/{pid}/reference-layers", headers=user_headers).json() == []
 
 
