@@ -140,3 +140,71 @@ def test_capacity_and_excel(client, net):  # noqa: F811
     ws = load_workbook(io.BytesIO(r.content)).active
     assert ws["A4"].value == "Cartella"
     assert ws["A5"].value == 1 and ws["B5"].value == 6 and ws["F5"].value == "F1 blu"
+
+
+def test_odf(client, net, tecnico_headers, lettore_headers):  # noqa: F811
+    h, ids = net["h"], net["ids"]
+    p, z = ids["P"], ids["Z"]
+    c1, c2, _, _ = _setup(client, net)  # CV-001 POP→pozzetto (fibra 1 dall'OLT), CV-002 pozzetto→armadio
+
+    assert client.post(_url(net, f"/nodes/{p}/odfs"), json={"capacity": 36}, headers=h).status_code == 422
+    plan = _post(client, h, _url(net, f"/nodes/{p}/odfs"), {"capacity": 24, "name": "Sala 1"})
+    odf = plan["odfs"][0]
+    assert (odf["number"], odf["capacity"], odf["name"], odf["used"]) == (1, 24, "Sala 1", 0)
+
+    # Attestazione automatica del cavo: tutte le 24 fibre sulle 24 porte, anche quella che va all'OLT.
+    r = client.post(_url(net, f"/odfs/{odf['id']}/connect"), json={"cable_id": c1}, headers=h)
+    assert r.status_code == 200, r.text
+    odf = r.json()["odfs"][0]
+    assert odf["used"] == 24 and odf["ports"][0]["port"] == 1 and odf["ports"][0]["end"]["fiber"] == 1
+    assert odf["ports"][12]["end"]["tube"] == 2
+    cv1 = next(c for c in r.json()["cables"] if c["id"] == c1)
+    assert {f["status"] for f in cv1["fibers"]} == {"odf"}
+    r = client.post(_url(net, f"/odfs/{odf['id']}/ports"), json={"cable_id": c1, "fiber": 3}, headers=h)
+    assert r.status_code == 409 and "già attestata" in r.json()["detail"]
+
+    # Una fibra sull'ODF non si giunta; liberata la porta, sì.
+    plan = _post(client, h, _url(net, f"/nodes/{p}/odfs"), {"capacity": 12})
+    odf2 = plan["odfs"][1]
+    assert odf2["number"] == 2
+    other = _cable(client, net, "P", "Z", fibers=12)["properties"]["id"]
+    r = client.post(_url(net, f"/nodes/{p}/splices"), json={"a": {"cable_id": c1, "fiber": 5}, "b": {"cable_id": other, "fiber": 1}}, headers=h)
+    assert r.status_code == 409 and "ODF" in r.json()["detail"]
+    port5 = next(x for x in odf["ports"] if x["port"] == 5)
+    assert client.delete(_url(net, f"/odf-ports/{port5['id']}"), headers=h).status_code == 200
+    _post(client, h, _url(net, f"/nodes/{p}/splices"), {"a": {"cable_id": c1, "fiber": 5}, "b": {"cable_id": other, "fiber": 1}})
+    # Ora la fibra 5 è giuntata: non va sull'ODF.
+    r = client.post(_url(net, f"/odfs/{odf['id']}/ports"), json={"cable_id": c1, "fiber": 5, "port": 5}, headers=h)
+    assert r.status_code == 409 and "giuntata" in r.json()["detail"]
+
+    # Porta scelta a mano, porta occupata, porta oltre la capacità.
+    plan = _post(client, h, _url(net, f"/odfs/{odf2['id']}/ports"), {"cable_id": other, "fiber": 2, "port": 7, "notes": "verso OLT"})
+    p7 = plan["odfs"][1]["ports"][0]
+    assert (p7["port"], p7["notes"], p7["end"]["color"]) == (7, "verso OLT", "arancione")
+    assert client.post(_url(net, f"/odfs/{odf2['id']}/ports"), json={"cable_id": other, "fiber": 3, "port": 7}, headers=h).status_code == 409
+    assert client.post(_url(net, f"/odfs/{odf2['id']}/ports"), json={"cable_id": other, "fiber": 3, "port": 13}, headers=h).status_code == 422
+    # Non si riduce sotto la porta più alta usata.
+    assert client.patch(_url(net, f"/odfs/{odf['id']}"), json={"capacity": 12}, headers=h).status_code == 409
+    assert client.patch(_url(net, f"/odfs/{odf2['id']}"), json={"capacity": 48, "name": "Rack B"}, headers=h).json()["odfs"][1]["capacity"] == 48
+
+    # Ruoli: il tecnico gestisce gli ODF, la consultazione no.
+    r = client.post(_url(net, f"/odfs/{odf2['id']}/connect"), json={"cable_id": other, "count": 3}, headers=tecnico_headers)
+    assert r.status_code == 200 and r.json()["odfs"][1]["used"] == 4
+    assert client.post(_url(net, f"/nodes/{p}/odfs"), json={"capacity": 12}, headers=lettore_headers).status_code == 403
+
+    # Excel del nodo e distinta.
+    xlsx = client.get(_url(net, f"/nodes/{p}/splices.xlsx"), headers=h)
+    ws = load_workbook(io.BytesIO(xlsx.content)).active
+    values = [c for row in ws.iter_rows(values_only=True) for c in row if c]
+    assert any(str(v).startswith("ODF ·") for v in values) and "Sala 1" in " ".join(str(v) for v in values)
+    bom = client.get(_url(net, "/bom"), headers=h).json()
+    items = {r["item"]: r["quantity"] for r in bom if r["category"] == "ODF"}
+    assert items == {"ODF da 24 porte": 1, "ODF da 48 porte": 1}
+    wb = load_workbook(io.BytesIO(client.get(_url(net, "/bom.xlsx"), headers=h).content))
+    assert wb["ODF"].max_row == 1 + 23 + 4
+
+    # Eliminando il primo ODF il secondo diventa il numero 1; nell'ONT non si mette.
+    plan = client.delete(_url(net, f"/odfs/{odf['id']}"), headers=h).json()
+    assert [(o["number"], o["name"]) for o in plan["odfs"]] == [(1, "Rack B")]
+    ont = _post(client, h, f"{net['base']}/nodes", {"kind": "ont", "coordinates": [12.5, 41.9]})["id"]
+    assert client.post(_url(net, f"/nodes/{ont}/odfs"), json={"capacity": 12}, headers=h).status_code == 422

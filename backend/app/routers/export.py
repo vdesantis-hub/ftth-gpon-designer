@@ -19,10 +19,11 @@ from sqlalchemy.orm import Session
 from app.config import get_settings
 from app.db import get_db
 from app.models import User
-from app.routers.design import _sheet, bill_of_materials, run_checks, splice_rows
+from app.routers.design import _sheet, bill_of_materials, odf_rows, run_checks, splice_rows
 from app.routers.fiber import all_building_paths
 from app.routers.projects import get_project_or_404
 from app.routers.splices import HEADERS as SPLICE_HEADERS
+from app.routers.splices import ODF_HEADERS
 from app.schemas import DocRequest
 from app.security import get_current_user
 from app.services import export
@@ -170,6 +171,7 @@ def area_documentation(project_id: int, data: DocRequest, _: User = Depends(get_
     bom = bill_of_materials(db, project_id, area=area)
     node_ids = set(layers["nodi"]["id"].astype(int)) if not layers["nodi"].empty else set()
     splices = splice_rows(db, project_id, node_ids if area is not None else None)
+    odfs = odf_rows(db, project_id, node_ids if area is not None else None)
     checks = run_checks(db, project_id)
     if area is not None:
         checks = [c for c in checks if c.get("coordinates") and area.intersects(Point(*c["coordinates"][:2]))]
@@ -180,7 +182,7 @@ def area_documentation(project_id: int, data: DocRequest, _: User = Depends(get_
         raise HTTPException(422, "Scegli almeno una parte da stampare")
     pdf = export.export_pdf(
         layers, project, bom, summary, project_rules(project).model_dump(), basemap=basemap,
-        header=header, area=area, sections=sections, splice_rows=splices, checks=checks,
+        header=header, area=area, sections=sections, splice_rows=splices, odf_rows=odfs, checks=checks,
     )
     name = _filename(data.header.titolo or project.name)
     if data.formato == "pdf":
@@ -192,6 +194,7 @@ def area_documentation(project_id: int, data: DocRequest, _: User = Depends(get_
     ed = layers["edifici"].drop(columns="geometry")
     _sheet(wb, "Edifici", list(ed.columns), ed.astype(object).where(ed.notna(), None).values.tolist())
     _sheet(wb, "Giunzioni", ["Nodo", *SPLICE_HEADERS], splices)
+    _sheet(wb, "ODF", ["Nodo", *ODF_HEADERS], odfs)
     _sheet(wb, "Controlli", ["Gravità", "Controllo", "Descrizione"], [[c["severity"], c["code"], c["message"]] for c in checks])
     xlsx = io.BytesIO()
     wb.save(xlsx)

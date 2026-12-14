@@ -160,9 +160,9 @@ ortofoto imposta `VITE_ORTHO_TILES` con un servizio di cui hai i diritti d'uso.
 - **Percorso ottico**: clic su un edificio per vedere OLT, porta, cavi, fibre, giunzioni, splitter, lunghezza e
   perdita degli splitter.
 
-## Cartelle e giunzioni
+## Cartelle, giunzioni e ODF
 
-Dal pannello di un nodo, pulsante **Cartelle e giunzioni**:
+Dal pannello di un nodo, pulsante **Cartelle, giunzioni e ODF**:
 
 - **Cartelle** da 6, 12 o 24 giunti, numerate nel nodo; si possono ridimensionare o eliminare (i giunti passano nei
   posti liberi delle altre cartelle).
@@ -174,6 +174,12 @@ Dal pannello di un nodo, pulsante **Cartelle e giunzioni**:
   marrone, grigio, bianco, rosso, nero, giallo, viola, rosa, acqua.
 - **Piano di giunzione** del nodo in Excel; la distinta del progetto ha anche il foglio "Giunzioni" con tutti i nodi
   e conta le cartelle per capienza.
+- **ODF** da 12, 24, 48, 96 o 144 fibre, in qualunque nodo tranne l'ONT (più ODF per nodo, con nome o posizione).
+  Sulle porte si attestano le fibre dei cavi in arrivo: **Collega tutto il cavo** mette in ordine le fibre libere sulle
+  porte libere (si può scegliere da quale fibra e da quale porta partire), **Collega la fibra** attesta una sola fibra
+  sulla porta scelta. Una fibra attestata su un ODF non si giunta nello stesso nodo, e viceversa; può invece andare a
+  una porta OLT o a uno splitter del nodo. Gli ODF compaiono nel piano Excel del nodo, nella distinta (conteggio per
+  capienza e foglio "ODF") e nella documentazione di un'area.
 
 ## Budget, controlli e distinta
 

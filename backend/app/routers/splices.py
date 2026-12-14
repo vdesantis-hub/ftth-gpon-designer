@@ -1,4 +1,4 @@
-"""Cartelle di giunzione e giunzioni fibra-fibra nei nodi, con il piano di giunzione in Excel."""
+"""Cartelle di giunzione, giunzioni fibra-fibra e ODF nei nodi, con il piano di giunzione in Excel."""
 
 import io
 import re
@@ -11,9 +11,9 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.models import Cable, Node, Splice, SpliceTray, User
+from app.models import Cable, Node, Odf, OdfPort, Splice, SpliceTray, User
 from app.routers.fiber import _node
-from app.schemas import SpliceCreate, SpliceUpdate, TrayIn
+from app.schemas import OdfConnectIn, OdfIn, OdfPortIn, OdfUpdate, SpliceCreate, SpliceUpdate, TrayIn
 from app.security import get_current_user
 from app.services import splices as svc
 
@@ -76,6 +76,9 @@ def node_splice_plan(db: Session, node: Node) -> dict:
         if s.tray_id in used:
             used[s.tray_id] += 1
     status_map = svc.fiber_status(db, node)
+    ports_by_odf: dict[int, list[OdfPort]] = {}
+    for p in svc.odf_ports(db, node.id):
+        ports_by_odf.setdefault(p.odf_id, []).append(p)
     return {
         "node_id": node.id,
         "node_code": node.code,
@@ -102,6 +105,20 @@ def node_splice_plan(db: Session, node: Node) -> dict:
                 "fibers": [{**svc.fiber_info(n), "status": status_map[c.id][n]} for n in range(1, c.fiber_count + 1)],
             }
             for c in cables.values()
+        ],
+        "odfs": [
+            {
+                "id": o.id,
+                "number": o.number,
+                "capacity": o.capacity,
+                "name": o.name,
+                "used": len(ports_by_odf.get(o.id, [])),
+                "ports": [
+                    {"id": p.id, "port": p.port, "notes": p.notes, "end": end(p.cable_id, p.fiber)}
+                    for p in ports_by_odf.get(o.id, [])
+                ],
+            }
+            for o in svc.odfs(db, node.id)
         ],
         "conflicts": [
             {"message": f"Il percorso ottico richiede {svc.fiber_label(cables[a[0]].code, a[1])} → "
@@ -208,6 +225,120 @@ def delete_splice(project_id: int, splice_id: int, _: User = Depends(get_current
     return node_splice_plan(db, node)
 
 
+# --- ODF ------------------------------------------------------------------------
+
+
+def _odf(db: Session, project_id: int, odf_id: int) -> Odf:
+    odf = db.get(Odf, odf_id)
+    if odf is None or db.get(Node, odf.node_id).project_id != project_id:
+        raise HTTPException(status_code=404, detail="ODF non trovato")
+    return odf
+
+
+def _odf_label(odf: Odf) -> str:
+    return f"ODF {odf.number}" + (f" ({odf.name})" if odf.name else "")
+
+
+def _free_ports(db: Session, odf: Odf, start: int = 1) -> list[int]:
+    taken = set(db.scalars(select(OdfPort.port).where(OdfPort.odf_id == odf.id)))
+    return [p for p in range(max(1, start), odf.capacity + 1) if p not in taken]
+
+
+@router.post("/nodes/{node_id}/odfs", status_code=status.HTTP_201_CREATED)
+def add_odf(project_id: int, node_id: int, data: OdfIn, _: User = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
+    node = _node(db, project_id, node_id)
+    if node.kind == "ont":
+        raise HTTPException(status_code=422, detail="Un ODF non si mette in una ONT")
+    number = (db.scalar(select(func.max(Odf.number)).where(Odf.node_id == node.id)) or 0) + 1
+    db.add(Odf(node_id=node.id, number=number, capacity=data.capacity, name=(data.name or "").strip() or None))
+    db.commit()
+    return node_splice_plan(db, node)
+
+
+@router.patch("/odfs/{odf_id}")
+def update_odf(project_id: int, odf_id: int, data: OdfUpdate, _: User = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
+    odf = _odf(db, project_id, odf_id)
+    if data.capacity is not None:
+        highest = db.scalar(select(func.max(OdfPort.port)).where(OdfPort.odf_id == odf.id)) or 0
+        if data.capacity < highest:
+            raise HTTPException(status_code=409, detail=f"L'{_odf_label(odf)} usa già la porta {highest}: libera prima quelle porte")
+        odf.capacity = data.capacity
+    if "name" in data.model_fields_set:
+        odf.name = (data.name or "").strip() or None
+    db.commit()
+    return node_splice_plan(db, db.get(Node, odf.node_id))
+
+
+@router.delete("/odfs/{odf_id}")
+def delete_odf(project_id: int, odf_id: int, _: User = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
+    """Elimina l'ODF con i suoi collegamenti. Gli altri ODF del nodo vengono rinumerati."""
+    odf = _odf(db, project_id, odf_id)
+    node = db.get(Node, odf.node_id)
+    db.delete(odf)
+    db.flush()
+    for i, o in enumerate(svc.odfs(db, node.id), start=1):
+        o.number = i
+    db.commit()
+    return node_splice_plan(db, node)
+
+
+@router.post("/odfs/{odf_id}/ports", status_code=status.HTTP_201_CREATED)
+def add_odf_port(project_id: int, odf_id: int, data: OdfPortIn, _: User = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
+    odf = _odf(db, project_id, odf_id)
+    node = db.get(Node, odf.node_id)
+    try:
+        svc.check_odf_fiber(db, node, (data.cable_id, data.fiber))
+    except svc.SpliceError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    port = data.port
+    if port is None:
+        free = _free_ports(db, odf)
+        if not free:
+            raise HTTPException(status_code=409, detail=f"L'{_odf_label(odf)} è pieno ({odf.capacity} porte)")
+        port = free[0]
+    if port > odf.capacity:
+        raise HTTPException(status_code=422, detail=f"L'{_odf_label(odf)} ha {odf.capacity} porte")
+    if db.scalar(select(OdfPort.id).where(OdfPort.odf_id == odf.id, OdfPort.port == port)):
+        raise HTTPException(status_code=409, detail=f"La porta {port} dell'{_odf_label(odf)} è occupata")
+    db.add(OdfPort(odf_id=odf.id, port=port, cable_id=data.cable_id, fiber=data.fiber, notes=data.notes))
+    db.commit()
+    return node_splice_plan(db, node)
+
+
+@router.post("/odfs/{odf_id}/connect")
+def connect_odf_cable(project_id: int, odf_id: int, data: OdfConnectIn, _: User = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
+    """Attesta in ordine sulle porte libere le fibre del cavo non ancora giuntate né su un ODF."""
+    odf = _odf(db, project_id, odf_id)
+    node = db.get(Node, odf.node_id)
+    cable = next((c for c in svc.node_cables(db, node) if c.id == data.cable_id), None)
+    if cable is None:
+        raise HTTPException(status_code=422, detail="Il cavo non arriva in questo nodo")
+    status_map = svc.fiber_status(db, node)[cable.id]
+    fibers = [n for n in range(data.from_fiber, cable.fiber_count + 1) if status_map[n] not in ("giuntata", "odf")]
+    if data.count is not None:
+        fibers = fibers[: data.count]
+    ports = _free_ports(db, odf, data.start_port)
+    if not fibers:
+        raise HTTPException(status_code=409, detail=f"Il cavo {cable.code} non ha fibre libere da attestare")
+    if not ports:
+        raise HTTPException(status_code=409, detail=f"L'{_odf_label(odf)} non ha porte libere")
+    for port, fiber in zip(ports, fibers, strict=False):
+        db.add(OdfPort(odf_id=odf.id, port=port, cable_id=cable.id, fiber=fiber))
+    db.commit()
+    return node_splice_plan(db, node)
+
+
+@router.delete("/odf-ports/{port_id}")
+def delete_odf_port(project_id: int, port_id: int, _: User = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
+    port = db.get(OdfPort, port_id)
+    odf = _odf(db, project_id, port.odf_id) if port is not None else None
+    if port is None or odf is None:
+        raise HTTPException(status_code=404, detail="Porta non trovata")
+    db.delete(port)
+    db.commit()
+    return node_splice_plan(db, db.get(Node, odf.node_id))
+
+
 # --- piano di giunzione in Excel --------------------------------------------------
 
 HEADERS = ["Cartella", "Pos.", "Cavo A", "Verso", "Tubetto A", "Fibra A", "Cavo B", "Verso", "Tubetto B", "Fibra B", "Tipo", "Note"]
@@ -227,6 +358,19 @@ def splice_plan_rows(plan: dict) -> list[list]:
             b["cable_code"], b["toward"], f"T{b['tube']} {b['tube_color']}", f"F{b['fiber']} {b['color']}",
             "automatica" if s["kind"] == "auto" else "manuale", s["notes"] or "",
         ])
+    return rows
+
+
+ODF_HEADERS = ["ODF", "Porta", "Cavo", "Verso", "Tubetto", "Fibra", "Note"]
+
+
+def odf_plan_rows(plan: dict) -> list[list]:
+    rows = []
+    for o in plan.get("odfs", []):
+        label = f"ODF {o['number']}" + (f" {o['name']}" if o["name"] else "") + f" ({o['capacity']})"
+        for p in o["ports"]:
+            e = p["end"]
+            rows.append([label, p["port"], e["cable_code"], e["toward"], f"T{e['tube']} {e['tube_color']}", f"F{e['fiber']} {e['color']}", p["notes"] or ""])
     return rows
 
 
@@ -250,6 +394,22 @@ def write_plan_sheet(ws, plan: dict) -> None:
     for col, width in zip("ABCDEFGHIJKL", (9, 6, 10, 10, 14, 16, 10, 10, 14, 16, 11, 30), strict=True):
         ws.column_dimensions[col].width = width
     ws.freeze_panes = "A5"
+    odf_rows = odf_plan_rows(plan)
+    if odf_rows:
+        ws.append([])
+        ws.append([f"ODF · {len(plan['odfs'])} pannelli, {len(odf_rows)} porte occupate"])
+        ws.cell(ws.max_row, 1).font = Font(bold=True, size=12)
+        ws.append(ODF_HEADERS)
+        for cell in ws[ws.max_row]:
+            cell.font = Font(bold=True, color="FFFFFF")
+            cell.fill = _fill("#1f2933")
+        for p, values in zip((p for o in plan["odfs"] for p in o["ports"]), odf_rows, strict=True):
+            ws.append(values)
+            row = ws.max_row
+            for col, key in ((5, "tube_hex"), (6, "hex")):
+                ws.cell(row, col).fill = _fill(p["end"][key])
+                if p["end"][key] in ("#212529", "#1c7ed6", "#7048e8", "#8b5a2b", "#e03131", "#2f9e44"):
+                    ws.cell(row, col).font = Font(color="FFFFFF")
 
 
 @router.get("/nodes/{node_id}/splices.xlsx")

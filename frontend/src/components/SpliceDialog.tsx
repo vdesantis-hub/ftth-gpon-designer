@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import OdfSection from './OdfSection'
 import { api, type FiberInfo, type SpliceEnd, type SpliceInfo, type SplicePlan, type TrayCapacity } from '../api'
 
 const CAPACITIES: TrayCapacity[] = [6, 12, 24]
@@ -169,7 +170,7 @@ export default function SpliceDialog({ projectId, nodeId, onClose, readOnly = fa
     <div className="backdrop" onClick={onClose}>
       <div className="card dialog splice-dialog" onClick={(e) => e.stopPropagation()}>
         <div className="splice-head">
-          <h2>Giunzioni · {plan?.node_code ?? ''}</h2>
+          <h2>Giunzioni e ODF · {plan?.node_code ?? ''}</h2>
           <div className="row">
             {!readOnly && CAPACITIES.map((c) => (
               <button key={c} className="secondary" disabled={busy || !plan} onClick={() => run(() => api.addTray(projectId, nodeId, c))}>
@@ -316,6 +317,8 @@ export default function SpliceDialog({ projectId, nodeId, onClose, readOnly = fa
                 </>
               )}
             </section>
+
+            <OdfSection projectId={projectId} nodeId={nodeId} plan={plan} busy={busy} run={run} />
           </>
         )}
         </fieldset>

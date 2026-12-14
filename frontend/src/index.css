@@ -998,3 +998,28 @@ fieldset.plain {
     display: none;
   }
 }
+
+/* ODF nel dialogo delle giunzioni */
+.odf-section {
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+.odf-section h3 {
+  margin: 0 0 8px;
+}
+.odf-connect {
+  display: grid;
+  grid-template-columns: 1.3fr 1.3fr 1fr auto auto;
+  gap: 6px;
+  margin-top: 8px;
+  align-items: center;
+}
+.odf-connect button {
+  white-space: nowrap;
+}
+@media (max-width: 900px) {
+  .odf-connect {
+    grid-template-columns: 1fr 1fr;
+  }
+}

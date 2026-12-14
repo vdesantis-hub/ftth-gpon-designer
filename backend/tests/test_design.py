@@ -96,6 +96,6 @@ def test_bom_and_excel(client, designed):
     assert r.status_code == 200
     assert "attachment" in r.headers["content-disposition"]
     wb = load_workbook(io.BytesIO(r.content))
-    assert wb.sheetnames == ["Distinta materiali", "Budget ottico", "Controlli", "Giunzioni", "Regole"]
+    assert wb.sheetnames == ["Distinta materiali", "Budget ottico", "Controlli", "Giunzioni", "ODF", "Regole"]
     assert wb["Distinta materiali"]["A1"].value == "Categoria"
     assert wb["Budget ottico"].max_row == 4

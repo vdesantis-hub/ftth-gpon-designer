@@ -254,6 +254,17 @@ export const api = {
     request<SplicePlan>(`/projects/${projectId}/splices/${spliceId}`, { method: 'PATCH', body: JSON.stringify(body) }),
   deleteSplice: (projectId: number, spliceId: number) =>
     request<SplicePlan>(`/projects/${projectId}/splices/${spliceId}`, { method: 'DELETE' }),
+  addOdf: (projectId: number, nodeId: number, capacity: OdfCapacity, name: string | null) =>
+    request<SplicePlan>(`/projects/${projectId}/nodes/${nodeId}/odfs`, { method: 'POST', body: JSON.stringify({ capacity, name }) }),
+  updateOdf: (projectId: number, odfId: number, changes: { capacity?: OdfCapacity; name?: string | null }) =>
+    request<SplicePlan>(`/projects/${projectId}/odfs/${odfId}`, { method: 'PATCH', body: JSON.stringify(changes) }),
+  deleteOdf: (projectId: number, odfId: number) => request<SplicePlan>(`/projects/${projectId}/odfs/${odfId}`, { method: 'DELETE' }),
+  addOdfPort: (projectId: number, odfId: number, body: { cable_id: number; fiber: number; port?: number | null; notes?: string | null }) =>
+    request<SplicePlan>(`/projects/${projectId}/odfs/${odfId}/ports`, { method: 'POST', body: JSON.stringify(body) }),
+  connectOdf: (projectId: number, odfId: number, body: { cable_id: number; from_fiber?: number; count?: number | null; start_port?: number }) =>
+    request<SplicePlan>(`/projects/${projectId}/odfs/${odfId}/connect`, { method: 'POST', body: JSON.stringify(body) }),
+  deleteOdfPort: (projectId: number, portId: number) =>
+    request<SplicePlan>(`/projects/${projectId}/odf-ports/${portId}`, { method: 'DELETE' }),
   downloadSplices: (projectId: number, nodeId: number) =>
     download(`/api/projects/${projectId}/nodes/${nodeId}/splices.xlsx`, 'giunzioni.xlsx'),
   documentation: (projectId: number, body: DocRequest) =>
@@ -333,9 +344,22 @@ export interface SpliceInfo {
   b: SpliceEnd
 }
 
+export type OdfCapacity = 12 | 24 | 48 | 96 | 144
+export const ODF_CAPACITIES: OdfCapacity[] = [12, 24, 48, 96, 144]
+
+export interface OdfInfo {
+  id: number
+  number: number
+  capacity: OdfCapacity
+  name: string | null
+  used: number
+  ports: { id: number; port: number; notes: string | null; end: SpliceEnd }[]
+}
+
 export interface SplicePlan {
   node_id: number
   node_code: string | null
+  odfs: OdfInfo[]
   trays: { id: number; number: number; capacity: TrayCapacity; used: number }[]
   splices: SpliceInfo[]
   cables: {
@@ -343,7 +367,7 @@ export interface SplicePlan {
     code: string
     fiber_count: number
     toward: string | null
-    fibers: (FiberInfo & { status: 'libera' | 'giuntata' | 'splitter' | 'percorso' })[]
+    fibers: (FiberInfo & { status: 'libera' | 'giuntata' | 'odf' | 'splitter' | 'percorso' })[]
   }[]
   conflicts: { message: string; splice_id: number }[]
 }

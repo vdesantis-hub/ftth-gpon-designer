@@ -1,4 +1,4 @@
-"""Cartelle di giunzione e giunzioni fibra-fibra nei nodi."""
+"""Cartelle di giunzione, giunzioni fibra-fibra e ODF nei nodi."""
 
 from __future__ import annotations
 
@@ -7,9 +7,10 @@ from collections import defaultdict
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import Cable, LinkFiber, Node, Splice, SpliceTray
+from app.models import Cable, LinkFiber, Node, Odf, OdfPort, Splice, SpliceTray
 
 TRAY_CAPACITIES = (6, 12, 24)
+ODF_CAPACITIES = (12, 24, 48, 96, 144)
 FIBERS_PER_TUBE = 12
 
 # Codice colori TIA/EIA-598, uguale per fibre e tubetti.
@@ -96,6 +97,16 @@ def node_splices(db: Session, node_id: int) -> list[Splice]:
     return list(db.scalars(select(Splice).where(Splice.node_id == node_id).order_by(Splice.id)))
 
 
+def odfs(db: Session, node_id: int) -> list[Odf]:
+    return list(db.scalars(select(Odf).where(Odf.node_id == node_id).order_by(Odf.number)))
+
+
+def odf_ports(db: Session, node_id: int) -> list[OdfPort]:
+    return list(
+        db.scalars(select(OdfPort).join(Odf, Odf.id == OdfPort.odf_id).where(Odf.node_id == node_id).order_by(Odf.number, OdfPort.port))
+    )
+
+
 def free_slot(db: Session, node_id: int, tray: SpliceTray | None = None) -> tuple[int, int] | None:
     """Prima posizione libera (tray_id, posizione) nella cartella data o in tutte, in ordine."""
     taken = defaultdict(set)
@@ -156,10 +167,13 @@ def check_manual(db: Session, node: Node, a: End, b: End) -> None:
             raise SpliceError(f"Il cavo {cable.code} ha {cable.fiber_count} fibre: la fibra {fiber} non esiste")
     _, terminated = derived_splices(db, node.id)
     busy = {end for s in node_splices(db, node.id) for end in _ends(s)}
+    on_odf = {(p.cable_id, p.fiber) for p in odf_ports(db, node.id)}
     for end in (a, b):
         label = fiber_label(cables[end[0]].code, end[1])
         if end in busy:
             raise SpliceError(f"{label} è già giuntata in questo nodo")
+        if end in on_odf:
+            raise SpliceError(f"{label} è attestata su un ODF in questo nodo")
         if end in terminated:
             raise SpliceError(f"{label} è collegata a uno splitter in questo nodo")
     # Una fibra di un percorso ottico non va giuntata altrove a mano (l'altro capo è già impegnato).
@@ -169,9 +183,11 @@ def check_manual(db: Session, node: Node, a: End, b: End) -> None:
 
 
 def fiber_status(db: Session, node: Node) -> dict[int, dict[int, str]]:
-    """Stato di ogni fibra dei cavi del nodo: libera, giuntata, splitter (termina su splitter/OLT), percorso (usata altrove)."""
+    """Stato di ogni fibra dei cavi del nodo: libera, giuntata, odf (attestata su un ODF), splitter (termina su
+    splitter/OLT), percorso (usata altrove)."""
     _, terminated = derived_splices(db, node.id)
     spliced = {end for s in node_splices(db, node.id) for end in _ends(s)}
+    on_odf = {(p.cable_id, p.fiber) for p in odf_ports(db, node.id)}
     out = {}
     for c in node_cables(db, node):
         linked = set(db.scalars(select(LinkFiber.fiber).where(LinkFiber.cable_id == c.id)))
@@ -179,8 +195,24 @@ def fiber_status(db: Session, node: Node) -> dict[int, dict[int, str]]:
         for n in range(1, c.fiber_count + 1):
             end = (c.id, n)
             status[n] = (
-                "giuntata" if end in spliced else "splitter" if end in terminated else "percorso" if n in linked else "libera"
+                "giuntata" if end in spliced else "odf" if end in on_odf else "splitter" if end in terminated else "percorso" if n in linked else "libera"
             )
         out[c.id] = status
     return out
 
+
+
+def check_odf_fiber(db: Session, node: Node, end: End) -> None:
+    """Una fibra si attesta su un ODF solo se in questo nodo non è giuntata né già su un ODF.
+    Può invece terminare anche su una porta OLT o uno splitter del nodo (passa dall'ODF)."""
+    cables = {c.id: c for c in node_cables(db, node)}
+    cable = cables.get(end[0])
+    if cable is None:
+        raise SpliceError("Il cavo non arriva in questo nodo")
+    if not 1 <= end[1] <= cable.fiber_count:
+        raise SpliceError(f"Il cavo {cable.code} ha {cable.fiber_count} fibre: la fibra {end[1]} non esiste")
+    label = fiber_label(cable.code, end[1])
+    if any(end in _ends(s) for s in node_splices(db, node.id)):
+        raise SpliceError(f"{label} è giuntata in questo nodo")
+    if any((p.cable_id, p.fiber) == end for p in odf_ports(db, node.id)):
+        raise SpliceError(f"{label} è già attestata su un ODF")

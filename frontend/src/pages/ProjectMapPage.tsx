@@ -379,7 +379,7 @@ export default function ProjectMapPage() {
                   }
                 >
                   <button className="secondary splice-open" onClick={() => setSpliceNode(selectedNode.properties.id)}>
-                    Cartelle e giunzioni
+                    Cartelle, giunzioni e ODF
                   </button>
                   <fieldset className="plain" disabled={!canDraw}>
                   <SplittersSection

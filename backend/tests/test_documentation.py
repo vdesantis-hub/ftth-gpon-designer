@@ -52,7 +52,7 @@ def test_area_zip_contains_only_area(client, designed, tmp_path):  # noqa: F811
     nodi = set(pyogrio.read_dataframe(tmp_path / "nord.gpkg", layer="nodi")["codice"])
     assert nodi == {"PTE-001"}
     wb = load_workbook(tmp_path / "nord_distinta.xlsx")
-    assert wb.sheetnames == ["Distinta materiali", "Edifici", "Giunzioni", "Controlli"]
+    assert wb.sheetnames == ["Distinta materiali", "Edifici", "Giunzioni", "ODF", "Controlli"]
     bom = {row[1]: row[2] for row in wb["Distinta materiali"].iter_rows(min_row=2, values_only=True)}
     assert bom.get("PTE") == 1 and "POP / OLT" not in bom
     # Nel progetto intero ci sono anche POP e armadio.

@@ -292,6 +292,39 @@ class SpliceUpdate(BaseModel):
     notes: str | None = Field(default=None, max_length=500)
 
 
+# --- ODF ----------------------------------------------------------------------
+
+OdfCapacity = Literal[12, 24, 48, 96, 144]
+
+
+class OdfIn(BaseModel):
+    capacity: OdfCapacity = 48
+    name: str | None = Field(default=None, max_length=64)
+
+
+class OdfUpdate(BaseModel):
+    capacity: OdfCapacity | None = None
+    name: str | None = Field(default=None, max_length=64)
+
+
+class OdfPortIn(BaseModel):
+    """Attesta una fibra su una porta. Porta omessa = prima libera."""
+
+    cable_id: int
+    fiber: int = Field(ge=1)
+    port: int | None = Field(default=None, ge=1)
+    notes: str | None = Field(default=None, max_length=500)
+
+
+class OdfConnectIn(BaseModel):
+    """Attesta in ordine le fibre libere di un cavo sulle porte libere dell'ODF."""
+
+    cable_id: int
+    from_fiber: int = Field(default=1, ge=1)
+    count: int | None = Field(default=None, ge=1, le=144)
+    start_port: int = Field(default=1, ge=1)
+
+
 # --- documentazione di un'area ------------------------------------------------
 
 DocSection = Literal["tavola", "distinta", "edifici", "giunzioni", "controlli"]

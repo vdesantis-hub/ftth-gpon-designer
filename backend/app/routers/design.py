@@ -13,11 +13,12 @@ from sqlalchemy import func, select, true
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.models import Building, Cable, CableRoute, Duct, Link, LinkFiber, Node, Route, Splice, SpliceTray, Splitter, User
+from app.models import Building, Cable, CableRoute, Duct, Link, LinkFiber, Node, Odf, Route, Splice, SpliceTray, Splitter, User
 from app.routers.fiber import all_building_paths
 from app.routers.projects import get_project_or_404
 from app.routers.splices import HEADERS as SPLICE_HEADERS
-from app.routers.splices import node_splice_plan, splice_plan_rows
+from app.routers.splices import ODF_HEADERS
+from app.routers.splices import node_splice_plan, odf_plan_rows, splice_plan_rows
 from app.schemas import DesignRules
 from app.security import get_current_user
 from app.services.design import project_rules
@@ -252,6 +253,14 @@ def bill_of_materials(db: Session, project_id: int, area=None) -> list[dict]:
         .order_by(SpliceTray.capacity)
     ):
         add("Giunzioni", f"Cartella di giunzione da {capacity}", count, "pz")
+    for capacity, count in db.execute(
+        select(Odf.capacity, func.count(Odf.id))
+        .join(Node, Node.id == Odf.node_id)
+        .where(Node.project_id == project_id, inside(Node.location))
+        .group_by(Odf.capacity)
+        .order_by(Odf.capacity)
+    ):
+        add("ODF", f"ODF da {capacity} porte", count, "pz")
 
     drops = db.execute(
         select(func.count(Building.id), func.sum(Building.drop_length_m), func.sum(Building.units)).where(
@@ -292,11 +301,21 @@ def splice_rows(db: Session, project_id: int, node_ids_in: set[int] | None = Non
     node_ids |= set(db.scalars(select(Splice.node_id).join(Node, Node.id == Splice.node_id).where(Node.project_id == project_id)))
     if node_ids_in is not None:
         node_ids &= node_ids_in
+    rows = []
+    for node in sorted((db.get(Node, i) for i in node_ids), key=lambda n: n.code or ""):
+        for r in splice_plan_rows(node_splice_plan(db, node)):
+            rows.append([node.code, *r])
+    return rows
+
+
+def odf_rows(db: Session, project_id: int, node_ids_in: set[int] | None = None) -> list[list]:
+    """Porte occupate degli ODF di tutti i nodi (o solo di quelli indicati)."""
+    node_ids = set(db.scalars(select(Odf.node_id).join(Node, Node.id == Odf.node_id).where(Node.project_id == project_id)))
     if node_ids_in is not None:
         node_ids &= node_ids_in
     rows = []
     for node in sorted((db.get(Node, i) for i in node_ids), key=lambda n: n.code or ""):
-        for r in splice_plan_rows(node_splice_plan(db, node)):
+        for r in odf_plan_rows(node_splice_plan(db, node)):
             rows.append([node.code, *r])
     return rows
 
@@ -325,6 +344,7 @@ def bom_excel(project_id: int, _: User = Depends(get_current_user), db: Session 
     _sheet(wb, "Controlli", ["Gravità", "Controllo", "Descrizione"],
            [[i["severity"], i["code"], i["message"]] for i in run_checks(db, project_id)])
     _sheet(wb, "Giunzioni", ["Nodo", *SPLICE_HEADERS], splice_rows(db, project_id))
+    _sheet(wb, "ODF", ["Nodo", *ODF_HEADERS], odf_rows(db, project_id))
     rules = project_rules(project).model_dump()
     _sheet(wb, "Regole", ["Regola", "Valore"], [[k, v] for k, v in rules.items()])
 

@@ -1,7 +1,7 @@
 """Ruoli e permessi. Il server controlla ogni richiesta in base a metodo e indirizzo.
 
 - lettura: vedere progetti e mappe, stampare la documentazione, esportare
-- giunzioni: cartelle e giunzioni nei nodi, note dei nodi
+- giunzioni: cartelle, giunzioni e ODF nei nodi, note dei nodi
 - disegno: creare, modificare ed eliminare progetti, rete, cavi, splitter, edifici, regole
 - utenti: gestire gli utenti e leggere il registro
 """
@@ -31,6 +31,10 @@ _WRITE_RULES: list[tuple[str, re.Pattern[str], str]] = [
     ("POST", re.compile(rf"^{_P}/nodes/\d+/(trays|splices)$"), "giunzioni"),
     ("PATCH", re.compile(rf"^{_P}/(splice-trays|splices)/\d+$"), "giunzioni"),
     ("DELETE", re.compile(rf"^{_P}/(splice-trays|splices)/\d+$"), "giunzioni"),
+    ("POST", re.compile(rf"^{_P}/nodes/\d+/odfs$"), "giunzioni"),
+    ("POST", re.compile(rf"^{_P}/odfs/\d+/(ports|connect)$"), "giunzioni"),
+    ("PATCH", re.compile(rf"^{_P}/odfs/\d+$"), "giunzioni"),
+    ("DELETE", re.compile(rf"^{_P}/(odfs|odf-ports)/\d+$"), "giunzioni"),
     # Il tecnico può cambiare solo le note del nodo: lo verifica l'endpoint.
     ("PATCH", re.compile(rf"^{_P}/nodes/\d+$"), "giunzioni"),
 ]

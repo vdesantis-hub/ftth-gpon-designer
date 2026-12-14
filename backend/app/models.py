@@ -275,6 +275,32 @@ class Splice(Base):
     notes: Mapped[str | None] = mapped_column(String(500))
 
 
+class Odf(Base):
+    """ODF (permutatore ottico) in un nodo: pannello di porte su cui si attestano le fibre dei cavi in arrivo."""
+
+    __tablename__ = "odfs"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    node_id: Mapped[int] = mapped_column(ForeignKey("nodes.id", ondelete="CASCADE"), index=True)
+    number: Mapped[int]  # numerazione nel nodo: 1, 2, 3...
+    capacity: Mapped[int]  # 12, 24, 48, 96 o 144 porte
+    name: Mapped[str | None] = mapped_column(String(64))
+
+
+class OdfPort(Base):
+    """Porta occupata di un ODF: la fibra del cavo che vi è attestata."""
+
+    __tablename__ = "odf_ports"
+    __table_args__ = (UniqueConstraint("odf_id", "port", name="uq_odf_ports_odf_port"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    odf_id: Mapped[int] = mapped_column(ForeignKey("odfs.id", ondelete="CASCADE"), index=True)
+    port: Mapped[int]
+    cable_id: Mapped[int] = mapped_column(ForeignKey("cables.id", ondelete="CASCADE"), index=True)
+    fiber: Mapped[int]
+    notes: Mapped[str | None] = mapped_column(String(500))
+
+
 class ReferenceLayer(Base):
     """Strato di sola consultazione scaricato da un servizio WFS (GeoJSON in EPSG:4326)."""
 
