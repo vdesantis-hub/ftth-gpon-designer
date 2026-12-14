@@ -413,6 +413,7 @@ export default function NetworkMap(props: Props) {
       m.addSource('drops', { type: 'geojson', data: EMPTY })
       m.addSource('draft', { type: 'geojson', data: EMPTY })
       m.addSource('snap', { type: 'geojson', data: EMPTY })
+      m.addSource('free-ends', { type: 'geojson', data: EMPTY })
       m.addSource('area', { type: 'geojson', data: EMPTY })
       m.addSource('route-edit', { type: 'geojson', data: EMPTY })
 
@@ -558,6 +559,13 @@ export default function NetworkMap(props: Props) {
           'circle-stroke-color': '#1f2933',
           'circle-stroke-width': ['case', ['==', ['get', 'kind'], 'mid'], 1, 2],
         },
+      })
+      // Estremi di tratta non agganciati a un nodo: lì la rete è interrotta.
+      m.addLayer({
+        id: 'free-ends',
+        type: 'circle',
+        source: 'free-ends',
+        paint: { 'circle-radius': 5, 'circle-color': '#ffffff', 'circle-stroke-color': '#e03131', 'circle-stroke-width': 2 },
       })
       m.addLayer({
         id: 'snap',
@@ -779,6 +787,16 @@ export default function NetworkMap(props: Props) {
     const m = map.current!
     ;(m.getSource('nodes') as GeoJSONSource).setData(network?.nodes ?? EMPTY)
     ;(m.getSource('routes') as GeoJSONSource).setData(network?.routes ?? EMPTY)
+    ;(m.getSource('free-ends') as GeoJSONSource).setData({
+      type: 'FeatureCollection',
+      features: (network?.routes.features ?? []).flatMap((f) => {
+        const coords = (f.geometry as GeoJSON.LineString).coordinates
+        const ends: GeoJSON.Position[] = []
+        if (f.properties.start_node_id === null) ends.push(coords[0])
+        if (f.properties.end_node_id === null) ends.push(coords[coords.length - 1])
+        return ends.map((c) => ({ type: 'Feature' as const, properties: {}, geometry: { type: 'Point' as const, coordinates: c } }))
+      }),
+    })
   }, [ready, network])
 
   useEffect(() => {

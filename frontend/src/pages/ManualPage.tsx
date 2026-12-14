@@ -131,7 +131,14 @@ const SECTIONS: Section[] = [
         </li>
         <li>
           <b>Tratte</b>: scegli la posa, clicca i punti, chiudi con doppio clic o Invio. Backspace toglie l'ultimo punto, Esc annulla.
-          Gli estremi vicini a un nodo (3 m) si agganciano al nodo.
+          Gli estremi vicini a un nodo (3 m) si agganciano al nodo. Puoi anche disegnare prima le tratte e mettere i nodi dopo:
+          un nodo messo sull'estremo di una tratta la aggancia, un nodo messo in mezzo a una tratta la divide in due. Se una
+          tratta parte dall'estremo o da metà di un'altra senza nodo, lì viene messo un pozzetto.
+        </li>
+        <li>
+          <b>Estremi liberi</b>: i cerchietti rossi sono estremi di tratta non agganciati a un nodo; lì i cavi non passano
+          (errore «Nessuna sequenza di tratte collega…»). <b>🔗 Ricollega tratte ai nodi</b> sistema la rete già disegnata;
+          gli estremi che restano liberi vanno portati su un nodo o completati con un nodo.
         </li>
         <li>
           <b>Segui le strade</b>: clicca solo inizio, svolte e fine; la tratta segue la strada a destra o a sinistra, alla distanza

@@ -146,6 +146,12 @@ ortofoto imposta `VITE_ORTHO_TILES` con un servizio di cui hai i diritti d'uso.
 - **Tratte**: scegli il tipo di posa, clicca i punti, chiudi con doppio clic o Invio. Backspace toglie l'ultimo
   punto, Esc annulla. Il cursore si aggancia a nodi e vertici vicini; gli estremi entro 3 m da un nodo vengono
   collegati a quel nodo.
+- **Nodi messi dopo le tratte**: un nodo messo (o spostato) entro 3 m dall'estremo libero di una tratta la aggancia;
+  messo sopra una tratta la divide in due pezzi che finiscono sul nodo (i cavi passano dai due pezzi). Una tratta che
+  parte dall'estremo libero o da metà di un'altra tratta, senza nodo, riceve un pozzetto in quel punto.
+- **Estremi liberi e 🔗 Ricollega tratte ai nodi**: gli estremi non agganciati sono cerchietti rossi sulla mappa (lì i
+  cavi non passano). Il pulsante sistema i dati già disegnati: aggancia gli estremi vicini ai nodi, divide le tratte
+  sotto i nodi, mette pozzetti dove due tratte si toccano senza nodo, e dice quanti estremi restano liberi.
 - **Modifica**: con *Seleziona* clicca un nodo o una tratta per modificarne attributi, tubi e minitubi. Un nodo
   selezionato si può trascinare, e le tratte collegate lo seguono.
 - **Percorso della tratta**: selezionata una tratta, trascina i suoi vertici (pallini bianchi) per spostarla; i

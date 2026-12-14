@@ -165,6 +165,8 @@ def create_node(project_id: int, data: NodeCreate, _: User = Depends(get_current
         location=from_shape(Point(data.coordinates), srid=SRID),
     )
     db.add(node)
+    db.flush()
+    _attach_node(db, project_id, node.id)
     db.commit()
     return _node_feature(*_load_node(db, project_id, node.id))
 
@@ -194,6 +196,8 @@ def update_node(
         db.execute(update(Route).where(Route.end_node_id == node_id).values(geom=func.ST_SetPoint(Route.geom, -1, new_point)))
         for route_id in attached:
             _recompute_length(db, route_id)
+        db.flush()
+        _attach_node(db, project_id, node_id)
     db.commit()
     return _node_feature(*_load_node(db, project_id, node_id))
 
@@ -247,6 +251,7 @@ def create_route(project_id: int, data: RouteCreate, _: User = Depends(get_curre
     db.add(route)
     db.flush()
     _recompute_length(db, route.id)
+    _join_free_ends(db, project_id, [route.id])
     db.commit()
     db.refresh(route)
     return _route_feature(*_load_route(db, project_id, route.id))
@@ -308,10 +313,7 @@ def route_split_every(
     dati (posa, profondità, tubi, note). I cavi che la percorrono passano dalle nuove tratte."""
     route, _geo = _load_route(db, project_id, route_id)
     line = to_shape(route.geom)
-    lon, lat = line.interpolate(0.5, normalized=True).coords[0]
-    epsg = road_routing._utm_epsg(lon, lat)
-    to_m = Transformer.from_crs(4326, epsg, always_xy=True).transform
-    to_deg = Transformer.from_crs(epsg, 4326, always_xy=True).transform
+    to_m, to_deg = _utm(line)
     line_m = shapely_transform(to_m, line)
     length = line_m.length
     cuts = []
@@ -323,8 +325,6 @@ def route_split_every(
         raise HTTPException(status_code=422, detail=f"La tratta è lunga {length:.0f} m: niente da dividere ogni {data.interval_m:g} m")
     if len(cuts) > 500:
         raise HTTPException(status_code=422, detail="Troppi nodi: scegli una distanza più grande")
-    bounds = [0.0, *cuts, length]
-    pieces = [shapely_transform(to_deg, substring(line_m, a, b)) for a, b in zip(bounds, bounds[1:], strict=False)]
     new_nodes = []
     for d in cuts:
         x, y = shapely_transform(to_deg, line_m.interpolate(d)).coords[0]
@@ -333,7 +333,28 @@ def route_split_every(
         db.add(node)
         db.flush()
         new_nodes.append(node)
-    ends = [route.start_node_id, *(n.id for n in new_nodes), route.end_node_id]
+    chain = _split_route(db, project_id, route, [(d, n.id) for d, n in zip(cuts, new_nodes, strict=True)])
+    db.commit()
+    return {"nodes": len(new_nodes), "routes": [r.id for r in chain], "interval_m": data.interval_m}
+
+
+def _utm(line: LineString):
+    lon, lat = line.interpolate(0.5, normalized=True).coords[0]
+    epsg = road_routing._utm_epsg(lon, lat)
+    return Transformer.from_crs(4326, epsg, always_xy=True).transform, Transformer.from_crs(epsg, 4326, always_xy=True).transform
+
+
+def _split_route(db: Session, project_id: int, route: Route, cuts: list[tuple[float, int]]) -> list[Route]:
+    """Divide la tratta nei punti indicati (metri dall'inizio, nodo che ci sta). I pezzi hanno gli stessi dati
+    (posa, profondità, tubi, note) e gli estremi esattamente sui nodi; i cavi che la percorrono passano dai pezzi."""
+    line = to_shape(route.geom)
+    to_m, to_deg = _utm(line)
+    line_m = shapely_transform(to_m, line)
+    length = line_m.length
+    cuts = sorted(cuts)
+    bounds = [0.0, *(d for d, _n in cuts), length]
+    pieces = [shapely_transform(to_deg, substring(line_m, a, b)) for a, b in zip(bounds, bounds[1:], strict=False)]
+    ends = [route.start_node_id, *(n for _d, n in cuts), route.end_node_id]
     ducts = [{"kind": d.kind, "diameter_mm": d.diameter_mm, "color": d.color, "quantity": d.quantity} for d in route.ducts]
     chain = [route]
     for _piece in pieces[1:]:
@@ -356,7 +377,7 @@ def route_split_every(
 
     # Cavi: la tratta divisa diventa la sequenza dei pezzi, nel verso in cui il cavo la percorre.
     forward = [r.id for r in chain]
-    for cable in db.scalars(select(Cable).join(CableRoute, CableRoute.cable_id == Cable.id).where(CableRoute.route_id == route.id).distinct()):
+    for cable in db.scalars(select(Cable).join(CableRoute, CableRoute.cable_id == Cable.id).where(CableRoute.route_id == route.id).distinct()).all():
         segs = list(db.scalars(select(CableRoute).where(CableRoute.cable_id == cable.id).order_by(CableRoute.seq)))
         node = cable.start_node_id
         ordered: list[int] = []
@@ -372,8 +393,81 @@ def route_split_every(
         db.flush()
         for i, rid in enumerate(ordered):
             db.add(CableRoute(cable_id=cable.id, seq=i, route_id=rid))
-    db.commit()
-    return {"nodes": len(new_nodes), "routes": [r.id for r in chain], "interval_m": data.interval_m}
+    return chain
+
+
+def _attach_node(db: Session, project_id: int, node_id: int) -> dict[str, int]:
+    """Collega alla rete un nodo appena messo o spostato: gli estremi liberi di tratta vicini al nodo vi si
+    agganciano, e una tratta che passa sul nodo viene divisa in due pezzi che finiscono sul nodo."""
+    x, y = _node_xy(db, node_id)
+    point = func.Geography(func.ST_SetSRID(func.ST_MakePoint(x, y), SRID))
+    near = func.ST_DWithin(func.Geography(Route.geom), point, SNAP_TOLERANCE_M)
+    routes = db.scalars(select(Route).where(Route.project_id == project_id, near).order_by(Route.id)).all()
+    attached = split = 0
+    to_split = []
+    for route in routes:
+        if node_id in (route.start_node_id, route.end_node_id):
+            continue
+        line = to_shape(route.geom)
+        to_m, _to_deg = _utm(line)
+        line_m = shapely_transform(to_m, line)
+        p = shapely_transform(to_m, Point(x, y))
+        coords = list(line.coords)
+        changed = False
+        for index, attr in ((0, "start_node_id"), (-1, "end_node_id")):
+            if getattr(route, attr) is None and Point(line_m.coords[index]).distance(p) <= SNAP_TOLERANCE_M:
+                other = route.end_node_id if attr == "start_node_id" else route.start_node_id
+                if other == node_id:
+                    continue  # la tratta finirebbe dove inizia
+                coords[index] = (x, y)
+                setattr(route, attr, node_id)
+                changed = True
+        if changed:
+            route.geom = from_shape(LineString(coords), srid=SRID)
+            db.flush()
+            _recompute_length(db, route.id)
+            attached += 1
+            continue
+        d = line_m.project(p)
+        if line_m.distance(p) <= SNAP_TOLERANCE_M and 1.0 < d < line_m.length - 1.0:
+            to_split.append((route, d))
+    for route, d in to_split:
+        _split_route(db, project_id, route, [(d, node_id)])
+        split += 1
+    return {"attached": attached, "split": split}
+
+
+def _join_free_ends(db: Session, project_id: int, route_ids: list[int] | None = None) -> int:
+    """Dove l'estremo libero di una tratta tocca un'altra tratta (il suo estremo o un punto in mezzo) senza un nodo,
+    mette un pozzetto e ci aggancia le tratte: altrimenti lì i cavi non passano. Restituisce i pozzetti messi."""
+    query = select(Route).where(Route.project_id == project_id, (Route.start_node_id.is_(None)) | (Route.end_node_id.is_(None)))
+    if route_ids is not None:
+        query = query.where(Route.id.in_(route_ids))
+    added = 0
+    for route_id in db.scalars(query.with_only_columns(Route.id).order_by(Route.id)).all():
+        for attr, index in (("start_node_id", 0), ("end_node_id", -1)):
+            route = db.get(Route, route_id)
+            if getattr(route, attr) is not None:
+                continue
+            x, y = to_shape(route.geom).coords[index]
+            if _nearest_node(db, project_id, x, y):
+                continue  # ci pensa l'aggancio al nodo
+            point = func.Geography(func.ST_SetSRID(func.ST_MakePoint(x, y), SRID))
+            other = db.scalar(
+                select(Route.id).where(
+                    Route.project_id == project_id, Route.id != route_id,
+                    func.ST_DWithin(func.Geography(Route.geom), point, SNAP_TOLERANCE_M),
+                ).limit(1)
+            )
+            if other is None:
+                continue
+            node = Node(project_id=project_id, kind="pozzetto", code=_next_code(db, project_id, "pozzetto"),
+                        location=from_shape(Point(x, y), srid=SRID))
+            db.add(node)
+            db.flush()
+            _attach_node(db, project_id, node.id)
+            added += 1
+    return added
 
 
 def _node_xy(db: Session, node_id: int) -> tuple[float, float]:
@@ -419,6 +513,28 @@ def delete_route(project_id: int, route_id: int, _: User = Depends(get_current_u
         )
     db.delete(route)
     db.commit()
+
+
+@router.post("/network/reconnect")
+def reconnect_network(project_id: int, _: User = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
+    """Ripara la rete disegnata prima dei nodi: aggancia ai nodi gli estremi liberi delle tratte e divide le tratte
+    che passano sopra un nodo. Dice quanti estremi restano liberi (tratte che finiscono nel vuoto)."""
+    get_project_or_404(project_id, db)
+    total = {"attached": 0, "split": 0}
+    for node_id in db.scalars(select(Node.id).where(Node.project_id == project_id).order_by(Node.id)).all():
+        for key, value in _attach_node(db, project_id, node_id).items():
+            total[key] += value
+    total["junctions"] = 0
+    for _ in range(5):  # una tratta divisa può lasciare un estremo libero su un pezzo nuovo
+        added = _join_free_ends(db, project_id)
+        total["junctions"] += added
+        if not added:
+            break
+    db.commit()
+    free = db.scalar(
+        select(func.count()).select_from(Route).where(Route.project_id == project_id, Route.start_node_id.is_(None))
+    ) + db.scalar(select(func.count()).select_from(Route).where(Route.project_id == project_id, Route.end_node_id.is_(None)))
+    return {**total, "free_ends": free}
 
 
 @router.get("/network/summary", response_model=NetworkSummary)

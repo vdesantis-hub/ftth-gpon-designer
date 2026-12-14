@@ -203,6 +203,8 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ interval_m: intervalM }),
     }),
+  reconnectNetwork: (projectId: number) =>
+    request<{ attached: number; split: number; junctions: number; free_ends: number }>(`/projects/${projectId}/network/reconnect`, { method: 'POST' }),
   followRoads: (projectId: number, routeId: number, roads: RoadOptions) =>
     request<RouteFeature>(`/projects/${projectId}/routes/${routeId}/follow-roads`, {
       method: 'POST',

@@ -61,6 +61,20 @@ def shortest_path(edges: list[Edge], start: int, goal: int) -> list[tuple[Edge, 
     return list(reversed(path))
 
 
+def _no_path_message(db: Session, routes: list[Route], start_node: int, end_node: int) -> str:
+    """Spiega perché i due nodi non sono collegati e come rimediare."""
+    codes = dict(db.execute(select(Node.id, Node.code).where(Node.id.in_([start_node, end_node]))).all())
+    a, b = codes.get(start_node, "?"), codes.get(end_node, "?")
+    touched = {r.start_node_id for r in routes} | {r.end_node_id for r in routes}
+    isolated = [codes.get(n, "?") for n in (start_node, end_node) if n not in touched]
+    msg = f"Nessuna sequenza di tratte collega {a} e {b}."
+    if isolated:
+        msg += f" Nessuna tratta è agganciata a {' né a '.join(isolated)}."
+    else:
+        msg += " Le tratte tra i due nodi hanno un'interruzione: un estremo non agganciato a un nodo."
+    return msg + " Usa «Ricollega tratte ai nodi» nella barra degli strumenti, poi controlla le tratte con estremi liberi."
+
+
 def route_path(db: Session, project_id: int, start_node: int, end_node: int) -> list[tuple[Route, int, int]]:
     routes = db.scalars(
         select(Route).where(
@@ -70,7 +84,7 @@ def route_path(db: Session, project_id: int, start_node: int, end_node: int) -> 
     by_id = {r.id: r for r in routes}
     path = shortest_path([Edge(r.id, r.start_node_id, r.end_node_id, r.length_m) for r in routes], start_node, end_node)
     if not path:
-        raise NetworkError("Nessuna sequenza di tratte collega i due nodi. Controlla che le tratte siano agganciate ai nodi.")
+        raise NetworkError(_no_path_message(db, routes, start_node, end_node))
     return [(by_id[e.id], a, b) for e, a, b in path]
 
 

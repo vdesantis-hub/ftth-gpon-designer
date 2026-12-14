@@ -1517,3 +1517,14 @@ button.danger:not(.link):disabled {
     position: static;
   }
 }
+
+.reconnect {
+  margin-top: 0.5rem;
+}
+.reconnect button {
+  width: 100%;
+}
+.reconnect p {
+  margin: 0.3rem 0 0;
+  color: #c92a2a;
+}

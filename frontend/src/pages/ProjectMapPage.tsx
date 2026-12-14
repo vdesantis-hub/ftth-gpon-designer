@@ -314,6 +314,37 @@ export default function ProjectMapPage() {
     }
   }
 
+  const freeEnds = useMemo(
+    () =>
+      (network?.routes.features ?? []).reduce(
+        (n, f) => n + (f.properties.start_node_id === null ? 1 : 0) + (f.properties.end_node_id === null ? 1 : 0),
+        0,
+      ),
+    [network],
+  )
+
+  async function reconnect() {
+    setError(null)
+    try {
+      const r = await api.reconnectNetwork(projectId)
+      const parts = [
+        r.attached && `${r.attached} tratte agganciate ai nodi`,
+        r.split && `${r.split} tratte divise su un nodo`,
+        r.junctions && `${r.junctions} pozzetti aggiunti dove due tratte si toccavano senza nodo`,
+      ].filter(Boolean)
+      const text =
+        (parts.length === 0 ? 'Nessuna tratta da ricollegare.' : `${parts.join(', ')}.`) +
+        (r.free_ends > 0 ? ` Restano ${r.free_ends} estremi liberi (cerchietti rossi): mettici un nodo o allungali fino a un nodo.` : '')
+      setToast({ kind: 'ok', text, id: Date.now() })
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Errore'
+      setError(message)
+      setToast({ kind: 'error', text: message, id: Date.now() })
+    } finally {
+      reloadNetwork()
+    }
+  }
+
   const selectedNode = useMemo(
     () => (selection?.type === 'node' ? network?.nodes.features.find((f) => f.properties.id === selection.id) : undefined),
     [network, selection],
@@ -619,7 +650,24 @@ export default function ProjectMapPage() {
               </div>
 
               {canDraw ? (
-                <Toolbar tool={tool} onChange={chooseTool} roads={roadsAvailable ? roads : undefined} onRoadsChange={setRoads} />
+                <>
+                  <Toolbar tool={tool} onChange={chooseTool} roads={roadsAvailable ? roads : undefined} onRoadsChange={setRoads} />
+                  <div className="reconnect">
+                    <button
+                      className="secondary"
+                      title="Aggancia ai nodi gli estremi liberi delle tratte e divide le tratte che passano sopra un nodo"
+                      onClick={() => void reconnect()}
+                    >
+                      🔗 Ricollega tratte ai nodi
+                    </button>
+                    {freeEnds > 0 && (
+                      <p className="small">
+                        {freeEnds === 1 ? '1 estremo di tratta' : `${freeEnds} estremi di tratta`} non agganciati a un nodo (cerchietti
+                        rossi sulla mappa): lì i cavi non possono passare.
+                      </p>
+                    )}
+                  </div>
+                </>
               ) : (
                 <p className="notice small">
                   Accesso in {canSplice ? 'manutenzione: puoi modificare cartelle, giunzioni, note dei nodi e stato di nodi, tratte e cavi' : 'sola consultazione'}.
