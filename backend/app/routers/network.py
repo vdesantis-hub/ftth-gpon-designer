@@ -4,11 +4,12 @@ import json
 from typing import get_args
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from geoalchemy2.shape import from_shape
+from geoalchemy2.shape import from_shape, to_shape
 from shapely.geometry import LineString, Point
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session, selectinload
 
+from app.config import get_settings
 from app.db import get_db
 from app.models import SRID, Cable, CableRoute, Duct, Node, Route, User
 from app.routers.projects import get_project_or_404
@@ -24,9 +25,11 @@ from app.schemas import (
     NodeKind,
     NodeUpdate,
     RouteCreate,
+    FollowRoadsIn,
     RouteUpdate,
 )
 from app.security import get_current_user, has_permission
+from app.services import road_routing
 
 router = APIRouter(prefix="/api/projects/{project_id}", tags=["network"])
 
@@ -219,6 +222,8 @@ def create_route(project_id: int, data: RouteCreate, _: User = Depends(get_curre
         coords[-1] = (end[1], end[2])
     if start and end and start[0] == end[0] and len(coords) == 2:
         raise HTTPException(status_code=422, detail="La tratta inizia e finisce sullo stesso nodo")
+    if data.follow_roads:
+        coords = _along_roads(coords, data.road_offset_m)
 
     route = Route(
         project_id=project_id,
@@ -254,6 +259,32 @@ def update_route(
         route.ducts = [Duct(**d.model_dump()) for d in data.ducts]
     if data.coordinates is not None:
         _reshape_route(db, project_id, route, data.coordinates)
+    db.commit()
+    db.expire_all()
+    return _route_feature(*_load_route(db, project_id, route_id))
+
+
+def _along_roads(coords: list[tuple[float, float]], offset_m: float) -> list[tuple[float, float]]:
+    """Tracciato lungo le strade passando per i punti dati, spostato di lato. Gli estremi restano dove sono
+    (sui nodi): il tratto dall'estremo alla strada è dritto."""
+    url = get_settings().router_url
+    if not url:
+        raise HTTPException(status_code=422, detail="Seguire le strade non è attivo su questo server (ROUTER_URL)")
+    try:
+        road = road_routing.side_of_road(road_routing.follow_roads(url, coords), offset_m)
+    except road_routing.RoutingError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    return [coords[0], *(c for c in road if c not in (coords[0], coords[-1])), coords[-1]]
+
+
+@router.post("/routes/{route_id}/follow-roads")
+def route_follow_roads(
+    project_id: int, route_id: int, data: FollowRoadsIn, _: User = Depends(get_current_user), db: Session = Depends(get_db)
+) -> dict:
+    """Riporta una tratta già disegnata lungo il bordo della strada, passando per i suoi vertici attuali."""
+    route, _geo = _load_route(db, project_id, route_id)
+    coords = [(float(x), float(y)) for x, y in to_shape(route.geom).coords]
+    _reshape_route(db, project_id, route, _along_roads(coords, data.road_offset_m))
     db.commit()
     db.expire_all()
     return _route_feature(*_load_route(db, project_id, route_id))

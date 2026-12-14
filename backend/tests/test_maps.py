@@ -37,12 +37,12 @@ def google(monkeypatch):
 
 
 def test_disabled_without_key(client, user_headers):
-    assert client.get("/api/maps/options", headers=user_headers).json() == {"google": False}
+    assert client.get("/api/maps/options", headers=user_headers).json()["google"] is False
     assert client.get("/api/maps/google/satellite/15/17600/12000", headers=user_headers).status_code == 404
 
 
 def test_tiles_and_attribution(client, user_headers, google):
-    assert client.get("/api/maps/options", headers=user_headers).json() == {"google": True}
+    assert client.get("/api/maps/options", headers=user_headers).json()["google"] is True
     r = client.get("/api/maps/google/satellite/15/17600/12000", headers=user_headers)
     assert r.status_code == 200 and r.headers["content-type"] == "image/png"
     assert r.headers["cache-control"] == "private, max-age=3600"

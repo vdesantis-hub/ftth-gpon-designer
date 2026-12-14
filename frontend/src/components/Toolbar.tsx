@@ -1,13 +1,17 @@
+import type { RoadOptions } from '../api'
 import { DROP_COUNTS, FIBER_COUNTS, LAYING_COLORS, LAYING_LABELS, LAYING_TYPES, NODE_COLORS, NODE_KINDS, NODE_LABELS, type Tool } from '../network'
 
 interface Props {
   tool: Tool
   onChange: (tool: Tool) => void
+  /** Opzioni "Segui le strade"; assenti se il server non offre il servizio. */
+  roads?: RoadOptions
+  onRoadsChange?: (roads: RoadOptions) => void
 }
 
 const same = (a: Tool, b: Tool) => JSON.stringify(a) === JSON.stringify(b)
 
-export default function Toolbar({ tool, onChange }: Props) {
+export default function Toolbar({ tool, onChange, roads, onRoadsChange }: Props) {
   const button = (t: Tool, label: string, color?: string, line = false) => (
     <button
       key={label}
@@ -28,6 +32,46 @@ export default function Toolbar({ tool, onChange }: Props) {
       <div className="tool-grid">
         {LAYING_TYPES.map((l) => button({ type: 'route', laying: l }, LAYING_LABELS[l], LAYING_COLORS[l], true))}
       </div>
+      {roads && onRoadsChange && (
+        <div className="road-options">
+          <label className="check">
+            <input type="checkbox" checked={roads.follow} onChange={(e) => onRoadsChange({ ...roads, follow: e.target.checked })} />
+            Segui le strade
+          </label>
+          {(
+            <div className="row" title="Lato e distanza usati anche dal pulsante Aggancia al bordo strada">
+              <select
+                value={roads.side}
+                title="Lato rispetto al verso in cui disegni"
+                onChange={(e) => onRoadsChange({ ...roads, side: e.target.value as RoadOptions['side'] })}
+              >
+                <option value="destra">a destra</option>
+                <option value="sinistra">a sinistra</option>
+                <option value="centro">al centro</option>
+              </select>
+              {roads.side !== 'centro' && (
+                <label className="inline">
+                  <input
+                    type="number"
+                    min={0.5}
+                    max={30}
+                    step={0.5}
+                    value={roads.distance}
+                    onChange={(e) => onRoadsChange({ ...roads, distance: Math.min(30, Math.max(0.5, Number(e.target.value) || 3)) })}
+                  />
+                  m dall'asse
+                </label>
+              )}
+            </div>
+          )}
+          {roads.follow && (
+            <p className="muted small">
+              Clicca i punti principali: la tratta segue le strade di OpenStreetMap, sul lato scelto rispetto al verso in cui
+              disegni. Per una tratta già disegnata: selezionala e premi Aggancia al bordo strada.
+            </p>
+          )}
+        </div>
+      )}
       <h3>Cavi ottici</h3>
       <div className="tool-grid three">
         {FIBER_COUNTS.map((n) => button({ type: 'cable', fiberCount: n }, `${n} fo`, '#212529', true))}

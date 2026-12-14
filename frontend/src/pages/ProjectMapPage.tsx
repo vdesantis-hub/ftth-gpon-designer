@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import type { Feature, LineString } from 'geojson'
-import { api, type FeatureCollection, type ImportResult, type Project, type ReferenceLayer } from '../api'
+import { api, type FeatureCollection, type ImportResult, type Project, type ReferenceLayer, type RoadOptions } from '../api'
 import { ChecksPanel, ExportSection, RulesDialog } from '../components/DesignPanels'
 import { AssignBuildings, BuildingPanel, CablePanel, SplittersSection } from '../components/FiberPanels'
 import Header from '../components/Header'
@@ -57,6 +57,21 @@ export default function ProjectMapPage() {
   const { can } = useAuth()
   const canDraw = can('disegno')
   const canSplice = can('giunzioni')
+  const [roadsAvailable, setRoadsAvailable] = useState(false)
+  const [roads, setRoadsState] = useState<RoadOptions>(() => {
+    try {
+      return { follow: false, side: 'destra', distance: 3, ...JSON.parse(localStorage.getItem('ftth.roads') ?? '{}') }
+    } catch {
+      return { follow: false, side: 'destra', distance: 3 }
+    }
+  })
+  const setRoads = (r: RoadOptions) => {
+    setRoadsState(r)
+    localStorage.setItem('ftth.roads', JSON.stringify(r))
+  }
+  useEffect(() => {
+    api.mapOptions().then((o) => setRoadsAvailable(!!o.roads), () => undefined)
+  }, [])
   // Su tablet e smartphone il pannello è un cassetto sopra la mappa; sul computer resta sempre aperto.
   const [panelOpen, setPanelOpen] = useState(false)
   const [referenceLayers, setReferenceLayers] = useState<ReferenceLayer[]>([])
@@ -243,7 +258,7 @@ export default function ProjectMapPage() {
     onCreateRoute: (coordinates: Coordinate[]) =>
       act(async () => {
         if (!routeLaying) return
-        const route = await api.createRoute(projectId, routeLaying, coordinates)
+        const route = await api.createRoute(projectId, routeLaying, coordinates, roadsAvailable ? roads : undefined)
         setSelection({ type: 'route', id: route.properties.id })
       }, 'Tratta inserita'),
     onCreateCable: (startNodeId: number, endNodeId: number) =>
@@ -352,7 +367,7 @@ export default function ProjectMapPage() {
               />
 
               {canDraw ? (
-                <Toolbar tool={tool} onChange={chooseTool} />
+                <Toolbar tool={tool} onChange={chooseTool} roads={roadsAvailable ? roads : undefined} onRoadsChange={setRoads} />
               ) : (
                 <p className="notice small">
                   Accesso in {canSplice ? 'manutenzione: puoi modificare cartelle, giunzioni e note dei nodi' : 'sola consultazione'}.
@@ -419,6 +434,12 @@ export default function ProjectMapPage() {
                   route={selectedRoute}
                   nodeCode={nodeCode}
                   onSave={(changes) => act(() => api.updateRoute(projectId, selectedRoute.properties.id, changes), 'Modifiche salvate')}
+                  onFollowRoads={
+                    roadsAvailable && canDraw
+                      ? () => act(() => api.followRoads(projectId, selectedRoute.properties.id, roads), 'Tratta agganciata al bordo della strada')
+                      : undefined
+                  }
+                  followRoadsLabel={roads.side === 'centro' ? 'al centro' : `${roads.side}, ${roads.distance} m`}
                   onDelete={() =>
                     act(async () => {
                       await api.deleteRoute(projectId, selectedRoute.properties.id)

@@ -26,7 +26,8 @@ def _key() -> str:
 
 @router.get("/options")
 def map_options(_: User = Depends(get_current_user)) -> dict:
-    return {"google": bool(get_settings().google_maps_api_key)}
+    settings = get_settings()
+    return {"google": bool(settings.google_maps_api_key), "roads": bool(settings.router_url)}
 
 
 @router.get("/google/{style}/{z}/{x}/{y}")

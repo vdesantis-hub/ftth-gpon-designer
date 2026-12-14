@@ -152,6 +152,15 @@ ortofoto imposta `VITE_ORTHO_TILES` con un servizio di cui hai i diritti d'uso.
   agganciati a un nodo restano sul nodo (si spostano spostando il nodo); i cavi che passano nella tratta la seguono.
 - **Riepilogo**: metri per tipo di posa, metri di tubo per diametro e numero di nodi per tipo.
 
+### Tratte lungo le strade
+
+Sotto i tipi di tratta c'è **Segui le strade**: si cliccano solo i punti principali (inizio, eventuali svolte, fine) e
+la tratta viene tracciata lungo le strade di OpenStreetMap, **a destra o a sinistra** rispetto al verso in cui si
+disegna, a una distanza dall'asse scelta (predefinita 3 m), oppure al centro. Gli estremi restano sui nodi cliccati.
+Per una tratta già disegnata: selezionala e premi **Aggancia al bordo strada** (usa lato e distanza scelti, passando per
+i vertici attuali). Dopo si può ritoccare il percorso trascinando i vertici. La scelta resta salvata nel browser. Il servizio usato è quello
+pubblico di FOSSGIS (profilo a piedi, che passa anche dove le auto non vanno), configurabile con `ROUTER_URL`.
+
 ## Rete ottica
 
 - **Cavi**: scegli il numero di fibre, clicca il nodo di partenza e quello di arrivo. Il cavo segue in automatico

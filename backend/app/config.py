@@ -38,6 +38,8 @@ class Settings(BaseSettings):
     # Ricerca di vie e civici: servizio Nominatim (OpenStreetMap) o compatibile. Vuoto = solo civici del progetto.
     geocoder_url: str = "https://nominatim.openstreetmap.org/search"
     geocoder_countries: str = "it"
+    # "Segui le strade" nel disegno delle tratte: servizio compatibile OSRM (vuoto = funzione spenta).
+    router_url: str = "https://routing.openstreetmap.de/routed-foot/route/v1/foot"
 
 
 @lru_cache

@@ -129,6 +129,10 @@ class RouteCreate(BaseModel):
     depth_cm: int | None = Field(default=None, ge=0, le=1000)
     notes: str | None = Field(default=None, max_length=1000)
     ducts: list[DuctIn] = []
+    # Traccia la linea lungo le strade passando per i punti cliccati.
+    follow_roads: bool = False
+    # Distanza dall'asse della strada in metri: positiva a destra, negativa a sinistra del verso di disegno.
+    road_offset_m: float = Field(default=0, ge=-30, le=30)
 
     @field_validator("coordinates")
     @classmethod
@@ -136,6 +140,10 @@ class RouteCreate(BaseModel):
         for c in v:
             _check_coordinate(c)
         return v
+
+
+class FollowRoadsIn(BaseModel):
+    road_offset_m: float = Field(default=3, ge=-30, le=30)
 
 
 class RouteUpdate(BaseModel):

@@ -1094,3 +1094,48 @@ fieldset.plain {
     max-height: 40vh;
   }
 }
+
+/* Segui le strade (disegno tratte) */
+.road-options {
+  margin: 6px 0 2px;
+  display: grid;
+  gap: 6px;
+}
+.road-options label.check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+}
+.road-options label.inline {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.road-options input[type='number'] {
+  width: 64px;
+}
+.road-options p {
+  margin: 0;
+}
+.road-options .row {
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 8px;
+}
+.road-options .row select {
+  flex: 0 0 auto;
+  width: auto;
+}
+.road-options .row label.inline {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  margin: 0;
+}
+.follow-roads {
+  width: 100%;
+  margin-top: 8px;
+}

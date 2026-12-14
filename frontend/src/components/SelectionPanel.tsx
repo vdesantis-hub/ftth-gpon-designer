@@ -102,11 +102,14 @@ interface RouteProps {
   nodeCode: (id: number | null) => string | null
   onSave: (changes: { laying: LayingType; depth_cm: number | null; notes: string | null; ducts: Duct[] }) => Promise<void>
   onDelete: () => Promise<void>
+  /** Riporta la tratta lungo il bordo della strada (se il server offre il servizio). */
+  onFollowRoads?: () => Promise<void>
+  followRoadsLabel?: string
 }
 
 const NEW_DUCT: Duct = { kind: 'minitubo', diameter_mm: 10, color: null, quantity: 1 }
 
-export function RoutePanel({ route, nodeCode, onSave, onDelete }: RouteProps) {
+export function RoutePanel({ route, nodeCode, onSave, onDelete, onFollowRoads, followRoadsLabel }: RouteProps) {
   const p = route.properties
   const [laying, setLaying] = useState<LayingType>(p.laying)
   const [depth, setDepth] = useState(p.depth_cm?.toString() ?? '')
@@ -209,6 +212,12 @@ export function RoutePanel({ route, nodeCode, onSave, onDelete }: RouteProps) {
           Salva
         </button>
       </div>
+      {onFollowRoads && (
+        <button className="secondary follow-roads" disabled={busy} onClick={() => onFollowRoads()} title={followRoadsLabel}>
+          Aggancia al bordo strada
+          {followRoadsLabel && <span className="muted small"> ({followRoadsLabel})</span>}
+        </button>
+      )}
     </div>
   )
 }

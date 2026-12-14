@@ -182,10 +182,14 @@ export const api = {
   ) => request<NodeFeature>(`/projects/${projectId}/nodes/${nodeId}`, { method: 'PATCH', body: JSON.stringify(changes) }),
   deleteNode: (projectId: number, nodeId: number) =>
     request<void>(`/projects/${projectId}/nodes/${nodeId}`, { method: 'DELETE' }),
-  createRoute: (projectId: number, laying: LayingType, coordinates: Coordinate[]) =>
+  createRoute: (projectId: number, laying: LayingType, coordinates: Coordinate[], roads?: RoadOptions) =>
     request<RouteFeature>(`/projects/${projectId}/routes`, {
       method: 'POST',
-      body: JSON.stringify({ laying, coordinates }),
+      body: JSON.stringify({
+        laying,
+        coordinates,
+        ...(roads?.follow ? { follow_roads: true, road_offset_m: roads.side === 'centro' ? 0 : roads.side === 'destra' ? roads.distance : -roads.distance } : {}),
+      }),
     }),
   updateRoute: (
     projectId: number,
@@ -193,6 +197,11 @@ export const api = {
     changes: { laying?: LayingType; depth_cm?: number | null; notes?: string | null; ducts?: Duct[]; coordinates?: Coordinate[] },
   ) =>
     request<RouteFeature>(`/projects/${projectId}/routes/${routeId}`, { method: 'PATCH', body: JSON.stringify(changes) }),
+  followRoads: (projectId: number, routeId: number, roads: RoadOptions) =>
+    request<RouteFeature>(`/projects/${projectId}/routes/${routeId}/follow-roads`, {
+      method: 'POST',
+      body: JSON.stringify({ road_offset_m: roads.side === 'centro' ? 0 : roads.side === 'destra' ? roads.distance : -roads.distance }),
+    }),
   deleteRoute: (projectId: number, routeId: number) =>
     request<void>(`/projects/${projectId}/routes/${routeId}`, { method: 'DELETE' }),
 
@@ -277,7 +286,7 @@ export const api = {
     request<{ results: PlaceResult[]; warning: string | null }>(
       `/maps/search?${new URLSearchParams({ q, bbox: bbox.map((v) => v.toFixed(5)).join(','), ...(projectId ? { project_id: String(projectId) } : {}) })}`,
     ),
-  mapOptions: () => request<{ google: boolean }>('/maps/options'),
+  mapOptions: () => request<{ google: boolean; roads?: boolean }>('/maps/options'),
   googleAttribution: (style: GoogleStyle, zoom: number, north: number, south: number, east: number, west: number) =>
     request<{ copyright: string }>(`/maps/google/attribution?${new URLSearchParams({ style, zoom: String(zoom), north: String(north), south: String(south), east: String(east), west: String(west) })}`),
   wfsServers: () => request<WfsServer[]>('/wfs/servers'),
@@ -377,6 +386,13 @@ export interface OdfPatch {
   notes: string | null
   a: OdfPortRef
   b: OdfPortRef
+}
+
+/** "Segui le strade" nel disegno delle tratte: lato rispetto al verso in cui si disegna, distanza dall'asse. */
+export interface RoadOptions {
+  follow: boolean
+  side: 'destra' | 'sinistra' | 'centro'
+  distance: number
 }
 
 export interface PlaceResult {
