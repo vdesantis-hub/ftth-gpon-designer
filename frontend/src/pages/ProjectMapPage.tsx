@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useParams } from 'react-router-dom'
+import { Link, useParams } from 'react-router-dom'
 import type { Feature, LineString } from 'geojson'
 import { api, type FeatureCollection, type ImportResult, type Project, type ReferenceLayer, type RoadOptions } from '../api'
 import { ChecksPanel, ExportSection, RulesDialog } from '../components/DesignPanels'
@@ -282,6 +282,9 @@ export default function ProjectMapPage() {
         <button className="panel-toggle secondary" onClick={() => setPanelOpen((o) => !o)} aria-expanded={panelOpen}>
           {panelOpen ? '✕ Mappa' : '☰ Pannello'}
         </button>
+        <Link to="/" className="back-link" title="Torna all'elenco dei progetti">
+          ← Progetti
+        </Link>
         {project && <strong className="project-name">{project.name}</strong>}
       </Header>
       {deleteArea && (
