@@ -161,6 +161,17 @@ ortofoto imposta `VITE_ORTHO_TILES` con un servizio di cui hai i diritti d'uso.
   divide in tratte più corte con la stessa posa, profondità, tubi e note. I cavi che la percorrevano passano dalle nuove
   tratte. La lunghezza della tratta è nel titolo della scheda (es. "Tratta · 367 m").
 
+### Annulla, ripristina e storico
+
+- **↶ Annulla** e **↷ Ripristina** (in cima alla barra laterale, o Ctrl/Cmd+Z e Ctrl/Cmd+Maiusc+Z) annullano e
+  rifanno le tue ultime modifiche al progetto, una alla volta, comprese le cancellazioni per area.
+- **Storico**: tutte le modifiche del progetto, con data, utente e cosa è cambiato. Dallo storico si annulla o si
+  ripristina anche una modifica non recente (il Progettista anche quelle degli altri, il Tecnico solo le sue). Se gli
+  stessi elementi sono stati cambiati dopo, l'app lo dice e chiede di annullare prima le modifiche successive.
+- Nella scheda di un nodo, una tratta o un cavo, **Storico** mostra solo le modifiche di quell'elemento.
+- Lo storico è registrato dal database (trigger sulle tabelle della rete, tabelle `change_log` e `change_sets`);
+  le modifiche alle regole di progetto e agli strati WFS non sono nello storico.
+
 ### Stato degli elementi
 
 Nodi, tratte e cavi hanno uno stato: in progetto (predefinito), in costruzione, in esercizio, guasto, dismesso. Si

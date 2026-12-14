@@ -338,3 +338,59 @@ class ReferenceLayer(Base):
     feature_count: Mapped[int] = mapped_column(default=0)
     data: Mapped[dict] = mapped_column(JSONB)
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+# --- storico delle modifiche ----------------------------------------------
+
+# Tabelle della rete registrate nello storico (con le colonne della chiave primaria). Un trigger del database scrive
+# in change_log ogni riga inserita, modificata o cancellata, anche dalle cancellazioni a cascata.
+TRACKED_TABLES: dict[str, tuple[str, ...]] = {
+    "nodes": ("id",),
+    "routes": ("id",),
+    "ducts": ("id",),
+    "cables": ("id",),
+    "cable_routes": ("cable_id", "seq"),
+    "splitters": ("id",),
+    "links": ("id",),
+    "link_fibers": ("link_id", "seq"),
+    "buildings": ("id",),
+    "splice_trays": ("id",),
+    "splices": ("id",),
+    "odfs": ("id",),
+    "odf_ports": ("id",),
+    "odf_patches": ("id",),
+}
+
+
+class ChangeLog(Base):
+    """Una riga cambiata da una richiesta (valori prima e dopo)."""
+
+    __tablename__ = "change_log"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    request_id: Mapped[str] = mapped_column(String(64), index=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    table_name: Mapped[str] = mapped_column(String(32))
+    pk: Mapped[dict] = mapped_column(JSONB)
+    op: Mapped[str] = mapped_column(String(8))  # INSERT / UPDATE / DELETE
+    old_row: Mapped[dict | None] = mapped_column(JSONB)
+    new_row: Mapped[dict | None] = mapped_column(JSONB)
+
+
+class ChangeSet(Base):
+    """Una modifica dell'utente (una richiesta), con il riepilogo delle righe cambiate."""
+
+    __tablename__ = "change_sets"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    request_id: Mapped[str] = mapped_column(String(64), unique=True)
+    at: Mapped[datetime] = mapped_column(server_default=func.now(), index=True)
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    user_email: Mapped[str | None] = mapped_column(String(255))
+    method: Mapped[str] = mapped_column(String(8))
+    path: Mapped[str] = mapped_column(String(255))
+    kind: Mapped[str] = mapped_column(String(16), default="modifica")  # modifica / annulla / ripristina
+    target_id: Mapped[int | None] = mapped_column(ForeignKey("change_sets.id", ondelete="SET NULL"))
+    undone: Mapped[bool] = mapped_column(default=False)
+    summary: Mapped[dict] = mapped_column(JSONB, default=dict)

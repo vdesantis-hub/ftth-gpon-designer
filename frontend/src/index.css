@@ -1226,3 +1226,47 @@ button.danger:disabled {
 .color-by label.check {
   margin-bottom: 0;
 }
+
+/* Storico e annulla */
+.history-dialog {
+  max-width: 640px;
+  width: 100%;
+}
+.history-list {
+  list-style: none;
+  margin: 0 0 10px;
+  padding: 0;
+  max-height: 60vh;
+  overflow-y: auto;
+}
+.history-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border, #e5e7eb);
+}
+.history-list li .history-when,
+.history-list li .history-text {
+  grid-column: 1;
+}
+.history-list li button {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  align-self: center;
+}
+.history-list li.undone .history-text {
+  text-decoration: line-through;
+  color: var(--muted);
+}
+.undo-bar {
+  display: flex;
+  gap: 6px;
+  margin: 4px 0 10px;
+}
+.undo-bar button {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 8px;
+  font-size: 14px;
+}

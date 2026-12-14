@@ -39,6 +39,8 @@ _WRITE_RULES: list[tuple[str, re.Pattern[str], str]] = [
     ("PATCH", re.compile(rf"^{_P}/nodes/\d+$"), "giunzioni"),
     # Il tecnico può cambiare lo stato di tratte e cavi (guasti, messa in esercizio): lo verifica l'endpoint.
     ("PATCH", re.compile(rf"^{_P}/(routes|cables)/\d+$"), "giunzioni"),
+    # Annulla e ripristina: senza permesso di disegno solo le proprie modifiche (lo verifica l'endpoint).
+    ("POST", re.compile(rf"^{_P}/history/(undo|redo)$"), "giunzioni"),
 ]
 _ADMIN = re.compile(r"^/api/(users|audit)(/|$)")
 

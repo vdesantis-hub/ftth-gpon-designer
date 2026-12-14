@@ -120,7 +120,7 @@ export default function AreaDeleteDialog({ projectId, area, onRedraw, onClose, o
                 {summary.percorsi_ottici} percorsi ottici verso i clienti usano questi elementi e verranno scollegati.
               </p>
             )}
-            <p className="error small">L'operazione non si può annullare.</p>
+            <p className="muted small">Se ti sbagli, rimedi con ↶ Annulla (Ctrl/Cmd+Z) o dallo Storico.</p>
           </div>
         )}
         {error && <p className="error">{error}</p>}

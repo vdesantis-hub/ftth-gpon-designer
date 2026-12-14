@@ -1,7 +1,17 @@
 import { ELEMENT_STATUSES, STATUS_COLORS, STATUS_LABELS, type ElementStatus } from '../network'
 
 /** Stato di un nodo, una tratta o un cavo: si salva subito alla scelta. */
-export function StatusField({ value, disabled, onChange }: { value: ElementStatus; disabled?: boolean; onChange: (s: ElementStatus) => void }) {
+export function StatusField({
+  value,
+  disabled,
+  onChange,
+  onHistory,
+}: {
+  value: ElementStatus
+  disabled?: boolean
+  onChange: (s: ElementStatus) => void
+  onHistory?: () => void
+}) {
   return (
     <div className="panel status-field">
       <span className="swatch-dot" style={{ background: STATUS_COLORS[value] }} />
@@ -15,6 +25,11 @@ export function StatusField({ value, disabled, onChange }: { value: ElementStatu
           ))}
         </select>
       </label>
+      {onHistory && (
+        <button className="link small" onClick={onHistory}>
+          Storico
+        </button>
+      )}
     </div>
   )
 }

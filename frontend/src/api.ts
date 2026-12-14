@@ -218,6 +218,20 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ area: { type: 'Polygon', coordinates: [[...area, area[0]]] }, status, types, confirm }),
     }),
+  history: (projectId: number, filter?: { table: HistoryTable; pk: number }, beforeId?: number) => {
+    const q = new URLSearchParams()
+    if (filter) {
+      q.set('table', filter.table)
+      q.set('pk', String(filter.pk))
+    }
+    if (beforeId) q.set('before_id', String(beforeId))
+    return request<ChangeSet[]>(`/projects/${projectId}/history?${q}`)
+  },
+  historyState: (projectId: number) => request<{ undo: ChangeSet | null; redo: ChangeSet | null }>(`/projects/${projectId}/history/state`),
+  undo: (projectId: number, changesetId?: number) =>
+    request<ChangeSet>(`/projects/${projectId}/history/undo`, { method: 'POST', body: JSON.stringify({ changeset_id: changesetId ?? null }) }),
+  redo: (projectId: number, changesetId?: number) =>
+    request<ChangeSet>(`/projects/${projectId}/history/redo`, { method: 'POST', body: JSON.stringify({ changeset_id: changesetId ?? null }) }),
   deleteRoute: (projectId: number, routeId: number) =>
     request<void>(`/projects/${projectId}/routes/${routeId}`, { method: 'DELETE' }),
 
@@ -524,4 +538,23 @@ export interface AreaStatusSummary {
   cavi: number
   status: ElementStatus
   confirmed: boolean
+}
+
+export type HistoryTable =
+  | 'nodes' | 'routes' | 'ducts' | 'cables' | 'cable_routes' | 'splitters' | 'links' | 'link_fibers'
+  | 'buildings' | 'splice_trays' | 'splices' | 'odfs' | 'odf_ports' | 'odf_patches'
+
+export interface ChangeSet {
+  id: number
+  at: string
+  user_email: string | null
+  kind: 'modifica' | 'annulla' | 'ripristina'
+  target_id: number | null
+  undone: boolean
+  summary: {
+    created?: Partial<Record<HistoryTable, number>>
+    updated?: Partial<Record<HistoryTable, number>>
+    deleted?: Partial<Record<HistoryTable, number>>
+    codes?: Partial<Record<HistoryTable, string[]>>
+  }
 }

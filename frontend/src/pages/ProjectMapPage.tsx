@@ -1,13 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import type { Feature, LineString } from 'geojson'
-import { api, type FeatureCollection, type ImportResult, type Project, type ReferenceLayer, type RoadOptions } from '../api'
+import { api, type ChangeSet, type FeatureCollection, type HistoryTable, type ImportResult, type Project, type ReferenceLayer, type RoadOptions } from '../api'
 import { ChecksPanel, ExportSection, RulesDialog } from '../components/DesignPanels'
 import { AssignBuildings, BuildingPanel, CablePanel, SplittersSection } from '../components/FiberPanels'
 import Header from '../components/Header'
 import { useAuth } from '../auth'
 import AreaDeleteDialog from '../components/AreaDeleteDialog'
 import AreaStatusDialog from '../components/AreaStatusDialog'
+import HistoryDialog from '../components/HistoryDialog'
+import { describeChange } from '../history'
 import { StatusField, StatusLegend } from '../components/StatusField'
 import DocDialog from '../components/DocDialog'
 import ImportDialog from '../components/ImportDialog'
@@ -43,6 +45,8 @@ export default function ProjectMapPage() {
   const [docArea, setDocArea] = useState<Coordinate[] | null>(null)
   const [deleteArea, setDeleteArea] = useState<Coordinate[] | null>(null)
   const [statusArea, setStatusArea] = useState<Coordinate[] | null>(null)
+  const [historyOpen, setHistoryOpen] = useState<{ table: HistoryTable; pk: number; label: string } | 'all' | null>(null)
+  const [undoState, setUndoState] = useState<{ undo: ChangeSet | null; redo: ChangeSet | null }>({ undo: null, redo: null })
   const [colorBy, setColorBy] = useState<'tipo' | 'stato'>(() => (localStorage.getItem('ftth.colorBy') === 'stato' ? 'stato' : 'tipo'))
   const [docOpen, setDocOpen] = useState(false)
   const [spliceNode, setSpliceNode] = useState<number | null>(null)
@@ -60,7 +64,7 @@ export default function ProjectMapPage() {
   const [buildingsKey, setBuildingsKey] = useState(0)
   const [networkKey, setNetworkKey] = useState(0)
   const [wfsOpen, setWfsOpen] = useState(false)
-  const { can } = useAuth()
+  const { can, user } = useAuth()
   const canDraw = can('disegno')
   const canSplice = can('giunzioni')
   const [roadsAvailable, setRoadsAvailable] = useState(false)
@@ -146,6 +150,50 @@ export default function ProjectMapPage() {
   }, [projectId, networkKey])
 
   const reloadNetwork = () => setNetworkKey((k) => k + 1)
+
+  // Cosa annullano e ripristinano i pulsanti: si aggiorna dopo ogni modifica.
+  useEffect(() => {
+    let cancelled = false
+    api
+      .historyState(projectId)
+      .then((st) => !cancelled && setUndoState(st))
+      .catch(() => undefined)
+    return () => {
+      cancelled = true
+    }
+  }, [projectId, networkKey, buildingsKey])
+
+  async function undoRedo(redo: boolean) {
+    const target = redo ? undoState.redo : undoState.undo
+    if (!target) return
+    try {
+      await (redo ? api.redo(projectId) : api.undo(projectId))
+      setToast({ kind: 'ok', text: `${redo ? 'Ripristinato' : 'Annullato'} · ${describeChange(target)}`, id: Date.now() })
+    } catch (err) {
+      setToast({ kind: 'error', text: err instanceof Error ? err.message : 'Errore', id: Date.now() })
+    } finally {
+      reloadNetwork()
+      setBuildingsKey((k) => k + 1)
+    }
+  }
+  const undoRef = useRef(undoRedo)
+  useEffect(() => {
+    undoRef.current = undoRedo
+  })
+  useEffect(() => {
+    if (!canSplice) return
+    const onKey = (ev: KeyboardEvent) => {
+      if (!(ev.metaKey || ev.ctrlKey) || ev.altKey) return
+      if ((ev.target as HTMLElement)?.closest?.('input, textarea, select, [contenteditable]')) return
+      const key = ev.key.toLowerCase()
+      if (key === 'z' || key === 'y') {
+        ev.preventDefault()
+        undoRef.current(key === 'y' || ev.shiftKey)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [canSplice])
 
   useEffect(() => {
     let cancelled = false
@@ -291,6 +339,20 @@ export default function ProjectMapPage() {
         </Link>
         {project && <strong className="project-name">{project.name}</strong>}
       </Header>
+      {historyOpen && (
+        <HistoryDialog
+          projectId={projectId}
+          filter={historyOpen === 'all' ? undefined : historyOpen}
+          canUndoOthers={canDraw}
+          userEmail={user?.email}
+          onClose={() => setHistoryOpen(null)}
+          onChanged={(text) => {
+            reloadNetwork()
+            setBuildingsKey((k) => k + 1)
+            setToast({ kind: 'ok', text, id: Date.now() })
+          }}
+        />
+      )}
       {statusArea && (
         <AreaStatusDialog
           projectId={projectId}
@@ -417,6 +479,32 @@ export default function ProjectMapPage() {
                 }
               />
 
+              <div className="undo-bar">
+                {canSplice && (
+                  <>
+                    <button
+                      className="secondary"
+                      disabled={!undoState.undo}
+                      title={undoState.undo ? `Annulla: ${describeChange(undoState.undo)} (Ctrl/Cmd+Z)` : 'Niente da annullare'}
+                      onClick={() => undoRedo(false)}
+                    >
+                      ↶ Annulla
+                    </button>
+                    <button
+                      className="secondary"
+                      disabled={!undoState.redo}
+                      title={undoState.redo ? `Ripristina: ${describeChange(undoState.redo)} (Ctrl/Cmd+Maiusc+Z)` : 'Niente da ripristinare'}
+                      onClick={() => undoRedo(true)}
+                    >
+                      ↷ Ripristina
+                    </button>
+                  </>
+                )}
+                <button className="secondary" onClick={() => setHistoryOpen('all')}>
+                  Storico
+                </button>
+              </div>
+
               <div className="color-by">
                 <label className="check">
                   <input
@@ -447,6 +535,7 @@ export default function ProjectMapPage() {
                   value={selectedNode.properties.status}
                   disabled={!canSplice}
                   onChange={(status) => act(() => api.updateNode(projectId, selectedNode.properties.id, { status }), 'Stato aggiornato')}
+                  onHistory={() => setHistoryOpen({ table: 'nodes', pk: selectedNode.properties.id, label: selectedNode.properties.code ?? 'questo nodo' })}
                 />
               )}
               {selectedNode && (
@@ -491,6 +580,7 @@ export default function ProjectMapPage() {
                   value={selectedCable.properties.status}
                   disabled={!canSplice}
                   onChange={(status) => act(() => api.updateCable(projectId, selectedCable.properties.id, { status }), 'Stato aggiornato')}
+                  onHistory={() => setHistoryOpen({ table: 'cables', pk: selectedCable.properties.id, label: selectedCable.properties.code })}
                 />
               )}
               {selectedCable && (
@@ -514,6 +604,7 @@ export default function ProjectMapPage() {
                   value={selectedRoute.properties.status}
                   disabled={!canSplice}
                   onChange={(status) => act(() => api.updateRoute(projectId, selectedRoute.properties.id, { status }), 'Stato aggiornato')}
+                  onHistory={() => setHistoryOpen({ table: 'routes', pk: selectedRoute.properties.id, label: 'questa tratta' })}
                 />
               )}
               {selectedRoute && (
