@@ -54,7 +54,12 @@ export default function WfsDialog({ projectId, getView, onClose, onLayer, onBuil
 
   async function submit(e: FormEvent) {
     e.preventDefault()
-    if (serverId === null || !typename) return
+    if (serverId === null) return setError('Nessun servizio WFS configurato sul server')
+    if (!typename) {
+      return setError(
+        layers === null ? 'Attendi che arrivi l’elenco degli strati dal geoportale.' : 'Scegli uno strato dall’elenco (clic sul nome).',
+      )
+    }
     const bbox = getView()
     if (!bbox) return setError('Mappa non pronta')
     const layer = layers?.find((l) => l.name === typename)
@@ -114,8 +119,17 @@ export default function WfsDialog({ projectId, getView, onClose, onLayer, onBuil
         </label>
         <label>
           Strato {layers && <span className="muted small">({shown.length} di {layers.length})</span>}
-          <select className="wfs-layers" size={8} value={typename} onChange={(e) => setTypename(e.target.value)} required>
-            {loadingLayers && <option disabled>Caricamento degli strati…</option>}
+          <select
+            className="wfs-layers"
+            size={8}
+            value={typename}
+            onChange={(e) => {
+              setTypename(e.target.value)
+              setError(null)
+            }}
+          >
+            {loadingLayers && <option disabled>Caricamento degli strati dal geoportale…</option>}
+            {layers && shown.length === 0 && <option disabled>Nessuno strato con questo nome</option>}
             {shown.map((l) => (
               <option key={l.name} value={l.name} title={l.name}>
                 {l.title}
@@ -123,6 +137,11 @@ export default function WfsDialog({ projectId, getView, onClose, onLayer, onBuil
             ))}
           </select>
         </label>
+        {typename && (
+          <p className="small">
+            Scelto: <strong>{layers?.find((l) => l.name === typename)?.title ?? typename}</strong>
+          </p>
+        )}
         <fieldset className="wfs-target">
           <label className="check">
             <input type="radio" checked={target === 'riferimento'} onChange={() => setTarget('riferimento')} />
@@ -150,7 +169,7 @@ export default function WfsDialog({ projectId, getView, onClose, onLayer, onBuil
           <button type="button" className="secondary" onClick={onClose}>
             Chiudi
           </button>
-          <button type="submit" disabled={busy || !typename}>
+          <button type="submit" disabled={busy}>
             {busy ? 'Scaricamento…' : 'Scarica'}
           </button>
         </div>
