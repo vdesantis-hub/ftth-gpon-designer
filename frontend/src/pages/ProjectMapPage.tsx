@@ -5,6 +5,7 @@ import { api, type FeatureCollection, type ImportResult, type Project, type Refe
 import { ChecksPanel, ExportSection, RulesDialog } from '../components/DesignPanels'
 import { AssignBuildings, BuildingPanel, CablePanel, SplittersSection } from '../components/FiberPanels'
 import Header from '../components/Header'
+import { useAuth } from '../auth'
 import DocDialog from '../components/DocDialog'
 import ImportDialog from '../components/ImportDialog'
 import SpliceDialog from '../components/SpliceDialog'
@@ -53,6 +54,9 @@ export default function ProjectMapPage() {
   const [buildingsKey, setBuildingsKey] = useState(0)
   const [networkKey, setNetworkKey] = useState(0)
   const [wfsOpen, setWfsOpen] = useState(false)
+  const { can } = useAuth()
+  const canDraw = can('disegno')
+  const canSplice = can('giunzioni')
   // Su tablet e smartphone il pannello è un cassetto sopra la mappa; sul computer resta sempre aperto.
   const [panelOpen, setPanelOpen] = useState(false)
   const [referenceLayers, setReferenceLayers] = useState<ReferenceLayer[]>([])
@@ -72,6 +76,8 @@ export default function ProjectMapPage() {
 
   async function changeReferenceLayer(layer: ReferenceLayer, changes: { visible?: boolean; color?: string }) {
     setReferenceLayers((all) => all.map((l) => (l.id === layer.id ? { ...l, ...changes } : l)))
+    // Chi non disegna può solo accendere e spegnere gli strati per sé, senza salvarli.
+    if (!canDraw) return
     try {
       await api.updateReferenceLayer(projectId, layer.id, changes)
     } catch (err) {
@@ -281,6 +287,7 @@ export default function ProjectMapPage() {
         <SpliceDialog
           projectId={projectId}
           nodeId={spliceNode}
+          readOnly={!canSplice}
           onClose={() => {
             setSpliceNode(null)
             reloadNetwork()
@@ -308,12 +315,16 @@ export default function ProjectMapPage() {
                 <dt>Unità immobiliari</dt>
                 <dd>{project.unit_count}</dd>
               </dl>
-              <button className="secondary" onClick={() => setImportOpen(true)}>
-                Importa civici o edifici
-              </button>
-              <button className="secondary" onClick={() => setWfsOpen(true)}>
-                Scarica da WFS (geoportale)
-              </button>
+              {canDraw && (
+                <>
+                  <button className="secondary" onClick={() => setImportOpen(true)}>
+                    Importa civici o edifici
+                  </button>
+                  <button className="secondary" onClick={() => setWfsOpen(true)}>
+                    Scarica da WFS (geoportale)
+                  </button>
+                </>
+              )}
               {lastImport && (
                 <div className="notice">
                   <p>
@@ -331,6 +342,7 @@ export default function ProjectMapPage() {
               <ReferenceLayersPanel
                 layers={referenceLayers}
                 onChange={changeReferenceLayer}
+                readOnly={!canDraw}
                 onDelete={(layer) =>
                   act(async () => {
                     await api.deleteReferenceLayer(projectId, layer.id)
@@ -339,7 +351,13 @@ export default function ProjectMapPage() {
                 }
               />
 
-              <Toolbar tool={tool} onChange={chooseTool} />
+              {canDraw ? (
+                <Toolbar tool={tool} onChange={chooseTool} />
+              ) : (
+                <p className="notice small">
+                  Accesso in {canSplice ? 'manutenzione: puoi modificare cartelle, giunzioni e note dei nodi' : 'sola consultazione'}.
+                </p>
+              )}
 
               {selectedNode && (
                 <NodePanel
@@ -350,6 +368,8 @@ export default function ProjectMapPage() {
                       (r) => r.properties.start_node_id === selectedNode.properties.id || r.properties.end_node_id === selectedNode.properties.id,
                     ).length
                   }
+                  readOnly={!canDraw}
+                  canEditNotes={canSplice}
                   onSave={(changes) => act(() => api.updateNode(projectId, selectedNode.properties.id, changes), 'Modifiche salvate')}
                   onDelete={() =>
                     act(async () => {
@@ -361,6 +381,7 @@ export default function ProjectMapPage() {
                   <button className="secondary splice-open" onClick={() => setSpliceNode(selectedNode.properties.id)}>
                     Cartelle e giunzioni
                   </button>
+                  <fieldset className="plain" disabled={!canDraw}>
                   <SplittersSection
                     nodeId={selectedNode.properties.id}
                     nodeKind={selectedNode.properties.kind}
@@ -372,9 +393,11 @@ export default function ProjectMapPage() {
                       act(() => (source ? api.setSplitterInput(projectId, id, source) : api.clearSplitterInput(projectId, id)))
                     }
                   />
+                  </fieldset>
                 </NodePanel>
               )}
               {selectedCable && (
+                <fieldset className="plain" disabled={!canDraw}>
                 <CablePanel
                   key={`c${selectedCable.properties.id}-${networkKey}`}
                   cable={selectedCable}
@@ -386,9 +409,11 @@ export default function ProjectMapPage() {
                     })
                   }
                 />
+                </fieldset>
               )}
               {selectedBuildingId !== null && <BuildingPanel path={opticalPath} />}
               {selectedRoute && (
+                <fieldset className="plain" disabled={!canDraw}>
                 <RoutePanel
                   key={`r${selectedRoute.properties.id}-${networkKey}`}
                   route={selectedRoute}
@@ -401,8 +426,10 @@ export default function ProjectMapPage() {
                     })
                   }
                 />
+                </fieldset>
               )}
 
+              {canDraw && (
               <AssignBuildings
                 onAssign={async (distance, replace) => {
                   setError(null)
@@ -415,6 +442,7 @@ export default function ProjectMapPage() {
                   }
                 }}
               />
+              )}
 
               <ChecksPanel checks={checks} onFocus={focusIssue} />
               {budget && (
@@ -425,9 +453,11 @@ export default function ProjectMapPage() {
                 </p>
               )}
               <div className="row">
-                <button className="secondary" onClick={() => setRulesOpen(true)}>
-                  Regole di progetto
-                </button>
+                {canDraw && (
+                  <button className="secondary" onClick={() => setRulesOpen(true)}>
+                    Regole di progetto
+                  </button>
+                )}
                 <button className="secondary" onClick={() => act(() => api.downloadBom(projectId))}>
                   Scarica distinta Excel
                 </button>
@@ -469,6 +499,7 @@ export default function ProjectMapPage() {
             setDocOpen(true)
           }}
           {...handlers}
+          readOnly={!canDraw}
         />
       </div>
       {rulesOpen && (

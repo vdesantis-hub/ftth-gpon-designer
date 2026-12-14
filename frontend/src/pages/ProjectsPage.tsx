@@ -2,10 +2,12 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { api, type Project } from '../api'
 import Header from '../components/Header'
+import { useAuth } from '../auth'
 
 const dateFmt = new Intl.DateTimeFormat('it-IT', { dateStyle: 'short', timeStyle: 'short' })
 
 export default function ProjectsPage() {
+  const canDraw = useAuth().can('disegno')
   const navigate = useNavigate()
   const [projects, setProjects] = useState<Project[] | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -40,6 +42,7 @@ export default function ProjectsPage() {
     <>
       <Header />
       <main className="page">
+        {canDraw && (
         <section className="card">
           <h2>Nuovo progetto</h2>
           <form className="row" onSubmit={create}>
@@ -48,6 +51,7 @@ export default function ProjectsPage() {
             <button type="submit">Crea</button>
           </form>
         </section>
+        )}
 
         {error && <p className="error">{error}</p>}
 
@@ -56,7 +60,7 @@ export default function ProjectsPage() {
           {projects === null ? (
             <p className="muted">Caricamento…</p>
           ) : projects.length === 0 ? (
-            <p className="muted">Nessun progetto. Creane uno qui sopra.</p>
+            <p className="muted">{canDraw ? 'Nessun progetto. Creane uno qui sopra.' : 'Nessun progetto.'}</p>
           ) : (
             <table>
               <thead>
@@ -82,9 +86,11 @@ export default function ProjectsPage() {
                     <td className="num">{p.unit_count}</td>
                     <td>{dateFmt.format(new Date(p.updated_at))}</td>
                     <td className="num">
-                      <button className="link danger" onClick={() => remove(p)}>
-                        Elimina
-                      </button>
+                      {canDraw && (
+                        <button className="link danger" onClick={() => remove(p)}>
+                          Elimina
+                        </button>
+                      )}
                     </td>
                   </tr>
                 ))}

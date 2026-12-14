@@ -922,3 +922,79 @@ table.splices td.actions {
     grid-template-columns: 1fr;
   }
 }
+
+/* Accesso sicuro, account e gestione utenti */
+.login.wide {
+  width: min(440px, 94vw);
+}
+.login .row.between {
+  justify-content: space-between;
+}
+.login .row.between button {
+  width: auto;
+}
+.qr {
+  display: block;
+  width: 200px;
+  height: 200px;
+  margin: 8px auto;
+  background: #fff;
+}
+.secret,
+.secret-box code {
+  font-family: ui-monospace, monospace;
+  word-break: break-all;
+  user-select: all;
+}
+.recovery-codes {
+  columns: 2;
+  font-family: ui-monospace, monospace;
+  padding-left: 24px;
+}
+.page.narrow {
+  max-width: 560px;
+}
+.page.narrow form label {
+  display: grid;
+  gap: 4px;
+  margin-bottom: 10px;
+}
+.header-link,
+.header-user {
+  text-decoration: none;
+}
+.tabs button {
+  width: auto;
+}
+.roles-help {
+  margin: 10px 0 0;
+  padding-left: 18px;
+}
+table.users td,
+table.audit td {
+  vertical-align: middle;
+}
+table.users tr.inactive td {
+  opacity: 0.55;
+}
+table.users td.actions {
+  white-space: nowrap;
+  text-align: right;
+}
+table.users td.actions .link {
+  margin-left: 8px;
+}
+table.audit tr.warn td {
+  color: #c92a2a;
+}
+fieldset.plain {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+@media print {
+  .login button {
+    display: none;
+  }
+}

@@ -1,0 +1,52 @@
+"""Ruoli e permessi. Il server controlla ogni richiesta in base a metodo e indirizzo.
+
+- lettura: vedere progetti e mappe, stampare la documentazione, esportare
+- giunzioni: cartelle e giunzioni nei nodi, note dei nodi
+- disegno: creare, modificare ed eliminare progetti, rete, cavi, splitter, edifici, regole
+- utenti: gestire gli utenti e leggere il registro
+"""
+
+from __future__ import annotations
+
+import re
+
+ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
+    "amministratore": frozenset({"lettura", "giunzioni", "disegno", "utenti"}),
+    "progettista": frozenset({"lettura", "giunzioni", "disegno"}),
+    "tecnico": frozenset({"lettura", "giunzioni"}),
+    "consultazione": frozenset({"lettura"}),
+}
+
+ROLE_LABELS = {
+    "amministratore": "Amministratore",
+    "progettista": "Progettista",
+    "tecnico": "Tecnico",
+    "consultazione": "Consultazione",
+}
+
+_P = r"/api/projects/\d+"
+# Richieste di scrittura consentite con un permesso minore di "disegno".
+_WRITE_RULES: list[tuple[str, re.Pattern[str], str]] = [
+    ("POST", re.compile(rf"^{_P}/documentazione$"), "lettura"),
+    ("POST", re.compile(rf"^{_P}/nodes/\d+/(trays|splices)$"), "giunzioni"),
+    ("PATCH", re.compile(rf"^{_P}/(splice-trays|splices)/\d+$"), "giunzioni"),
+    ("DELETE", re.compile(rf"^{_P}/(splice-trays|splices)/\d+$"), "giunzioni"),
+    # Il tecnico può cambiare solo le note del nodo: lo verifica l'endpoint.
+    ("PATCH", re.compile(rf"^{_P}/nodes/\d+$"), "giunzioni"),
+]
+_ADMIN = re.compile(r"^/api/(users|audit)(/|$)")
+
+
+def required_permission(method: str, path: str) -> str:
+    if _ADMIN.match(path):
+        return "utenti"
+    if method in ("GET", "HEAD", "OPTIONS"):
+        return "lettura"
+    for rule_method, pattern, permission in _WRITE_RULES:
+        if method == rule_method and pattern.match(path):
+            return permission
+    return "disegno"
+
+
+def permissions_of(role: str) -> frozenset[str]:
+    return ROLE_PERMISSIONS.get(role, frozenset())

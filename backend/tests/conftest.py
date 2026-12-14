@@ -11,8 +11,13 @@ from sqlalchemy import text  # noqa: E402
 
 from app.db import SessionLocal, engine  # noqa: E402
 from app.main import app  # noqa: E402
-from app.models import User  # noqa: E402
-from app.security import hash_password  # noqa: E402
+import hashlib  # noqa: E402
+import secrets  # noqa: E402
+from datetime import timedelta  # noqa: E402
+
+from app.models import User, UserSession  # noqa: E402
+from app.routers.auth import reset_ip_failures  # noqa: E402
+from app.security import hash_password, now  # noqa: E402
 
 BACKEND_DIR = os.path.dirname(os.path.dirname(__file__))
 
@@ -29,19 +34,36 @@ def migrated_db():
 def clean_tables():
     yield
     with engine.begin() as conn:
-        conn.execute(text("TRUNCATE reference_layers, splices, splice_trays, link_fibers, links, splitters, cable_routes, cables, ducts, routes, nodes, buildings, projects, users RESTART IDENTITY CASCADE"))
+        conn.execute(text("TRUNCATE audit_log, user_sessions, reference_layers, splices, splice_trays, link_fibers, links, splitters, cable_routes, cables, ducts, routes, nodes, buildings, projects, users RESTART IDENTITY CASCADE"))
 
 
-def _make_user(email: str, admin: bool) -> None:
+PASSWORD = "Password-di-prova-42"
+
+
+def _make_user(email: str, role: str) -> int:
     with SessionLocal() as db:
-        db.add(User(email=email, name=email.split("@")[0], password_hash=hash_password("password123"), is_admin=admin))
+        user = User(email=email, name=email.split("@")[0], password_hash=hash_password(PASSWORD), role=role)
+        db.add(user)
         db.commit()
+        return user.id
 
 
-def _login(client: TestClient, email: str) -> dict[str, str]:
-    r = client.post("/api/auth/token", data={"username": email, "password": "password123"})
-    assert r.status_code == 200, r.text
-    return {"Authorization": f"Bearer {r.json()['access_token']}"}
+def _session_headers(user_id: int) -> dict[str, str]:
+    """Sessione creata direttamente (senza il passo del codice), usata con l'intestazione Bearer."""
+    token = secrets.token_urlsafe(32)
+    with SessionLocal() as db:
+        t = now()
+        db.add(UserSession(token_hash=hashlib.sha256(token.encode()).hexdigest(), user_id=user_id, last_seen_at=t,
+                           expires_at=t + timedelta(hours=12)))
+        db.commit()
+    return {"Authorization": f"Bearer {token}"}
+
+
+@pytest.fixture(autouse=True)
+def reset_login_limits():
+    reset_ip_failures()
+    yield
+    reset_ip_failures()
 
 
 @pytest.fixture
@@ -52,11 +74,19 @@ def client():
 
 @pytest.fixture
 def admin_headers(client):
-    _make_user("admin@esempio.it", admin=True)
-    return _login(client, "admin@esempio.it")
+    return _session_headers(_make_user("admin@esempio.it", "amministratore"))
 
 
 @pytest.fixture
 def user_headers(client):
-    _make_user("progettista@esempio.it", admin=False)
-    return _login(client, "progettista@esempio.it")
+    return _session_headers(_make_user("progettista@esempio.it", "progettista"))
+
+
+@pytest.fixture
+def tecnico_headers(client):
+    return _session_headers(_make_user("tecnico@esempio.it", "tecnico"))
+
+
+@pytest.fixture
+def lettore_headers(client):
+    return _session_headers(_make_user("lettore@esempio.it", "consultazione"))

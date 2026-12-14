@@ -7,25 +7,38 @@ NodeKind = Literal["pop", "armadio", "muffola", "pte", "pozzetto", "palo", "ont"
 LayingType = Literal["scavo", "minitrincea", "aereo", "esistente"]
 
 
-class Token(BaseModel):
-    access_token: str
-    token_type: str = "bearer"
+Role = Literal["amministratore", "progettista", "tecnico", "consultazione"]
+
+
+class LoginIn(BaseModel):
+    email: str = Field(min_length=1, max_length=255)
+    password: str = Field(min_length=1, max_length=256)
+
+
+class LoginVerifyIn(BaseModel):
+    pending: str = Field(min_length=1, max_length=2000)
+    code: str = Field(min_length=6, max_length=20)
+
+
+class PasswordChangeIn(BaseModel):
+    current_password: str = Field(min_length=1, max_length=256)
+    new_password: str = Field(min_length=1, max_length=256)
+
+
+class RecoveryCodesIn(BaseModel):
+    password: str = Field(min_length=1, max_length=256)
 
 
 class UserCreate(BaseModel):
     email: EmailStr
     name: str = Field(min_length=1, max_length=255)
-    password: str = Field(min_length=8)
-    is_admin: bool = False
+    role: Role = "consultazione"
 
 
-class UserOut(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    id: int
-    email: str
-    name: str
-    is_admin: bool
+class UserUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=255)
+    role: Role | None = None
+    active: bool | None = None
 
 
 class ProjectCreate(BaseModel):

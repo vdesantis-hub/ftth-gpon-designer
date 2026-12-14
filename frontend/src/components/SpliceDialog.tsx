@@ -31,9 +31,11 @@ interface Props {
   projectId: number
   nodeId: number
   onClose: () => void
+  /** Solo consultazione: si vede e si scarica il piano, senza modificarlo. */
+  readOnly?: boolean
 }
 
-export default function SpliceDialog({ projectId, nodeId, onClose }: Props) {
+export default function SpliceDialog({ projectId, nodeId, onClose, readOnly = false }: Props) {
   const [plan, setPlan] = useState<SplicePlan | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -169,7 +171,7 @@ export default function SpliceDialog({ projectId, nodeId, onClose }: Props) {
         <div className="splice-head">
           <h2>Giunzioni · {plan?.node_code ?? ''}</h2>
           <div className="row">
-            {CAPACITIES.map((c) => (
+            {!readOnly && CAPACITIES.map((c) => (
               <button key={c} className="secondary" disabled={busy || !plan} onClick={() => run(() => api.addTray(projectId, nodeId, c))}>
                 + Cartella da {c}
               </button>
@@ -187,6 +189,7 @@ export default function SpliceDialog({ projectId, nodeId, onClose }: Props) {
           </p>
         ))}
 
+        <fieldset className="plain" disabled={readOnly}>
         {plan && (
           <>
             {plan.trays.length === 0 && (
@@ -315,6 +318,7 @@ export default function SpliceDialog({ projectId, nodeId, onClose }: Props) {
             </section>
           </>
         )}
+        </fieldset>
         <div className="row end">
           <button className="secondary" onClick={onClose}>
             Chiudi

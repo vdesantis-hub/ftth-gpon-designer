@@ -26,7 +26,7 @@ from app.schemas import (
     RouteCreate,
     RouteUpdate,
 )
-from app.security import get_current_user
+from app.security import get_current_user, has_permission
 
 router = APIRouter(prefix="/api/projects/{project_id}", tags=["network"])
 
@@ -162,10 +162,13 @@ def create_node(project_id: int, data: NodeCreate, _: User = Depends(get_current
 
 @router.patch("/nodes/{node_id}")
 def update_node(
-    project_id: int, node_id: int, data: NodeUpdate, _: User = Depends(get_current_user), db: Session = Depends(get_db)
+    project_id: int, node_id: int, data: NodeUpdate, user: User = Depends(get_current_user), db: Session = Depends(get_db)
 ) -> dict:
     node, _geo = _load_node(db, project_id, node_id)
     changes = data.model_dump(exclude_unset=True)
+    # Il tecnico (senza permesso di disegno) può cambiare solo le note.
+    if not has_permission(user, "disegno") and set(changes) - {"notes"}:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Il tuo ruolo permette di modificare solo le note del nodo")
     for key in ("code", "notes", "attributes"):
         if key in changes:
             setattr(node, key, changes[key])

@@ -13,12 +13,16 @@ import {
 interface NodeProps {
   node: NodeFeature
   routeCount: number
-  onSave: (changes: { code: string | null; notes: string | null; attributes: Record<string, unknown> }) => Promise<void>
+  onSave: (changes: { code?: string | null; notes: string | null; attributes?: Record<string, unknown> }) => Promise<void>
   onDelete: () => Promise<void>
+  /** Il ruolo non può disegnare: codice e porte bloccati, niente Elimina. */
+  readOnly?: boolean
+  /** Il ruolo può comunque modificare le note (tecnico). */
+  canEditNotes?: boolean
   children?: ReactNode
 }
 
-export function NodePanel({ node, routeCount, onSave, onDelete, children }: NodeProps) {
+export function NodePanel({ node, routeCount, onSave, onDelete, readOnly = false, canEditNotes = true, children }: NodeProps) {
   const p = node.properties
   const initialPorts = String(p.attributes.pon_ports ?? 16)
   const [code, setCode] = useState(p.code ?? '')
@@ -44,19 +48,21 @@ export function NodePanel({ node, routeCount, onSave, onDelete, children }: Node
       </p>
       <label>
         Codice
-        <input value={code} onChange={(e) => setCode(e.target.value)} maxLength={64} />
+        <input value={code} onChange={(e) => setCode(e.target.value)} maxLength={64} disabled={readOnly} />
       </label>
       {p.kind === 'pop' && (
         <label>
           Porte PON dell'OLT
-          <input type="number" min={1} max={256} value={ports} onChange={(e) => setPorts(e.target.value)} />
+          <input type="number" min={1} max={256} value={ports} onChange={(e) => setPorts(e.target.value)} disabled={readOnly} />
         </label>
       )}
       <label>
         Note
-        <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} maxLength={1000} />
+        <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} maxLength={1000} disabled={!canEditNotes} />
       </label>
+      {canEditNotes && (
       <div className="row end">
+        {!readOnly && (
         <button
           className="secondary danger-text"
           disabled={busy}
@@ -64,22 +70,28 @@ export function NodePanel({ node, routeCount, onSave, onDelete, children }: Node
         >
           Elimina
         </button>
+        )}
         <button
           disabled={busy || !dirty}
           title={dirty ? undefined : 'Nessuna modifica da salvare'}
           onClick={() =>
             run(() =>
-              onSave({
-                code: code.trim() || null,
-                notes: notes.trim() || null,
-                attributes: p.kind === 'pop' ? { ...p.attributes, pon_ports: Number(ports) || 16 } : p.attributes,
-              }),
+              onSave(
+                readOnly
+                  ? { notes: notes.trim() || null }
+                  : {
+                      code: code.trim() || null,
+                      notes: notes.trim() || null,
+                      attributes: p.kind === 'pop' ? { ...p.attributes, pon_ports: Number(ports) || 16 } : p.attributes,
+                    },
+              ),
             )
           }
         >
           Salva
         </button>
       </div>
+      )}
       {children}
     </div>
   )

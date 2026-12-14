@@ -1,9 +1,39 @@
+export type Role = 'amministratore' | 'progettista' | 'tecnico' | 'consultazione'
+export type Permission = 'lettura' | 'giunzioni' | 'disegno' | 'utenti'
+
 export interface User {
   id: number
   email: string
   name: string
+  role: Role
+  role_label: string
   is_admin: boolean
+  permissions: Permission[]
+  must_change_password: boolean
+  totp_enabled: boolean
 }
+
+export interface AdminUser extends User {
+  active: boolean
+  locked: boolean
+  last_login_at: string | null
+  created_at: string
+  recovery_codes_left: number
+}
+
+export interface AuditEntry {
+  id: number
+  at: string
+  user_email: string | null
+  ip: string | null
+  action: string
+  detail: string | null
+}
+
+export type LoginStep =
+  | { step: 'codice'; pending: string }
+  | { step: 'attivazione'; pending: string; secret: string; otpauth_uri: string; qr: string }
+  | { step: 'fatto'; user: User; recovery_codes?: string[]; recovery_codes_left?: number }
 
 export interface Project {
   id: number
@@ -56,13 +86,11 @@ import type {
 } from './network'
 export type { FeatureCollection }
 
-const TOKEN_KEY = 'ftth.token'
-
-export const tokenStore = {
-  get: () => localStorage.getItem(TOKEN_KEY),
-  set: (token: string) => localStorage.setItem(TOKEN_KEY, token),
-  clear: () => localStorage.removeItem(TOKEN_KEY),
-}
+/** La sessione è in un cookie protetto (HttpOnly): il codice della pagina non la vede.
+ *  Ogni richiesta porta l'intestazione X-FTTH, che un sito esterno non può aggiungere. */
+const BASE_HEADERS = { 'X-FTTH': '1' }
+// Vecchie versioni salvavano qui il token: si cancella.
+localStorage.removeItem('ftth.token')
 
 export class ApiError extends Error {
   status: number
@@ -74,15 +102,24 @@ export class ApiError extends Error {
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers)
-  const token = tokenStore.get()
-  if (token) headers.set('Authorization', `Bearer ${token}`)
+  headers.set('X-FTTH', '1')
   if (init.body && !(init.body instanceof FormData) && !(init.body instanceof URLSearchParams)) {
     headers.set('Content-Type', 'application/json')
   }
-  const res = await fetch(`/api${path}`, { ...init, headers })
-  if (res.status === 401 && token) {
-    tokenStore.clear()
+  const res = await fetch(`/api${path}`, { ...init, headers, credentials: 'same-origin' })
+  if (res.status === 401 && !path.startsWith('/auth/login')) {
     window.dispatchEvent(new Event('ftth:logout'))
+  }
+  if (res.status === 403 && path !== '/auth/password') {
+    // Cambio password obbligatorio: l'app lo chiede subito.
+    try {
+      const body = await res.clone().json()
+      if (typeof body.detail === 'string' && body.detail.startsWith('Devi cambiare la password')) {
+        window.dispatchEvent(new Event('ftth:password'))
+      }
+    } catch {
+      /* risposta senza JSON */
+    }
   }
   if (!res.ok) {
     let message = `Errore ${res.status}`
@@ -101,11 +138,27 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 
 export const api = {
   login: (email: string, password: string) =>
-    request<{ access_token: string }>('/auth/token', {
-      method: 'POST',
-      body: new URLSearchParams({ username: email, password }),
-    }),
+    request<LoginStep>('/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) }),
+  loginVerify: (pending: string, code: string) =>
+    request<LoginStep>('/auth/login/verify', { method: 'POST', body: JSON.stringify({ pending, code }) }),
+  logout: () => request<void>('/auth/logout', { method: 'POST' }),
+  logoutAll: () => request<void>('/auth/logout-all', { method: 'POST' }),
   me: () => request<User>('/auth/me'),
+  changePassword: (current_password: string, new_password: string) =>
+    request<void>('/auth/password', { method: 'POST', body: JSON.stringify({ current_password, new_password }) }),
+  newRecoveryCodes: (password: string) =>
+    request<{ recovery_codes: string[] }>('/auth/recovery-codes', { method: 'POST', body: JSON.stringify({ password }) }),
+
+  users: () => request<AdminUser[]>('/users'),
+  createUser: (body: { email: string; name: string; role: Role }) =>
+    request<AdminUser & { temporary_password: string }>('/users', { method: 'POST', body: JSON.stringify(body) }),
+  updateUser: (id: number, changes: { name?: string; role?: Role; active?: boolean }) =>
+    request<AdminUser>(`/users/${id}`, { method: 'PATCH', body: JSON.stringify(changes) }),
+  resetPassword: (id: number) => request<{ temporary_password: string }>(`/users/${id}/reset-password`, { method: 'POST' }),
+  reset2fa: (id: number) => request<AdminUser>(`/users/${id}/reset-2fa`, { method: 'POST' }),
+  unlockUser: (id: number) => request<AdminUser>(`/users/${id}/unlock`, { method: 'POST' }),
+  logoutUser: (id: number) => request<void>(`/users/${id}/logout`, { method: 'POST' }),
+  audit: (limit = 300) => request<AuditEntry[]>(`/audit?limit=${limit}`),
 
   listProjects: () => request<Project[]>('/projects'),
   getProject: (id: number) => request<Project>(`/projects/${id}`),
@@ -225,9 +278,14 @@ export type PdfBackground = 'mappa' | 'google' | 'google_ibrido' | 'ortofoto' | 
 export type GoogleStyle = 'satellite' | 'ibrido'
 
 async function download(path: string, fallbackName: string, body?: unknown) {
-  const headers: Record<string, string> = { Authorization: `Bearer ${tokenStore.get() ?? ''}` }
+  const headers: Record<string, string> = { ...BASE_HEADERS }
   if (body !== undefined) headers['Content-Type'] = 'application/json'
-  const res = await fetch(path, body === undefined ? { headers } : { method: 'POST', headers, body: JSON.stringify(body) })
+  const res = await fetch(
+    path,
+    body === undefined
+      ? { headers, credentials: 'same-origin' }
+      : { method: 'POST', headers, body: JSON.stringify(body), credentials: 'same-origin' },
+  )
   if (!res.ok) {
     let message = `Errore ${res.status} nello scaricamento`
     try {

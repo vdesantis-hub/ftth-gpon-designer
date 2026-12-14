@@ -29,6 +29,35 @@ docker compose exec backend python -m app.cli create-admin --email tu@azienda.it
 Poi apri `https://<SITE_ADDRESS>`. Gli altri utenti li crea un amministratore con `POST /api/users`; la
 documentazione interattiva dell'API è su `https://<SITE_ADDRESS>/api/docs`.
 
+## Accesso e ruoli
+
+L'app è pensata per stare su internet, quindi l'accesso è protetto:
+
+- **Password** di almeno 12 caratteri, con almeno tre tipi tra minuscole, maiuscole, cifre e simboli; niente password comuni o con il proprio nome.
+- **Verifica in due passi obbligatoria**: al primo accesso ognuno inquadra un codice QR con un'app di autenticazione (Google Authenticator, Microsoft Authenticator, Authy…) e poi a ogni accesso scrive il codice di 6 cifre. Riceve anche 10 codici di recupero da conservare, utili se perde il telefono.
+- **Blocco** dell'account per 15 minuti dopo 5 password sbagliate, e limite di tentativi per indirizzo IP.
+- **Sessione** in un cookie protetto (HttpOnly, Secure, SameSite=Strict): si esce dopo 60 minuti senza attività e comunque dopo 12 ore. Cambiare password chiude le altre sessioni.
+- **Registro** di accessi, tentativi falliti e modifiche, visibile agli amministratori.
+- Intestazioni di sicurezza (CSP, HSTS, blocco dell'inserimento in altri siti) già configurate in nginx e Caddy.
+
+| Ruolo | Cosa può fare |
+|---|---|
+| Amministratore | tutto, compresi utenti e registro |
+| Progettista | crea e modifica progetti e rete |
+| Tecnico | vede tutto; modifica solo cartelle, giunzioni e note dei nodi |
+| Consultazione | vede, stampa la documentazione ed esporta |
+
+L'amministratore crea gli utenti da **Utenti** (in alto a destra): l'app genera una password provvisoria da comunicare a voce, che l'utente cambia al primo accesso. Da lì si cambia ruolo, si disattiva un utente, si reimposta la password o si azzera la verifica in due passi (per chi ha cambiato telefono).
+
+Dal server, se l'unico amministratore resta fuori:
+
+```bash
+docker compose exec backend python -m app.cli reset-2fa --email tu@azienda.it   # riattiva la verifica al prossimo accesso
+docker compose exec backend python -m app.cli unlock --email tu@azienda.it      # sblocca dopo troppi tentativi
+```
+
+Gli utenti già esistenti prima di questo aggiornamento diventano Amministratore (se lo erano) o Progettista, e al primo accesso attivano l'app di autenticazione.
+
 ## Sviluppo
 
 Serve PostgreSQL con PostGIS in locale (oppure un container `postgis/postgis:16-3.4` con la porta 5432 esposta).
@@ -40,7 +69,7 @@ python -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
 cp .env.example .env
 .venv/bin/alembic upgrade head
 .venv/bin/python -m app.cli create-admin --email tu@esempio.it --name "Nome"
-.venv/bin/uvicorn app.main:app --reload            # http://localhost:8000/api/docs
+.venv/bin/uvicorn app.main:app --reload            # http://localhost:8000/api/docs (con API_DOCS=true)
 
 # Test (usano il database ftth_test)
 createdb -U ftth ftth_test

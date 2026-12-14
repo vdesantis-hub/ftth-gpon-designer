@@ -3,7 +3,7 @@ import type { GeoJSONSource, MapLayerMouseEvent, MapMouseEvent, StyleSpecificati
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 import type { FeatureCollection, LineString, Point } from 'geojson'
 import { useEffect, useRef, useState } from 'react'
-import { api, tokenStore, type ReferenceLayer } from '../api'
+import { api, type ReferenceLayer } from '../api'
 import {
   BUDGET_COLORS,
   cableName,
@@ -76,6 +76,8 @@ interface Props {
   onReshapeRoute?: (id: number, coordinates: Coordinate[]) => void
   onSelect: (selection: Selection) => void
   onCancelTool: () => void
+  /** Sola lettura (ruoli senza permesso di disegno): niente trascinamenti di nodi e tratte. */
+  readOnly?: boolean
   /** Area disegnata con lo strumento "area" (anello aperto, almeno 3 vertici). */
   onAreaDrawn?: (coordinates: Coordinate[]) => void
   /** Area da evidenziare sulla mappa. */
@@ -146,7 +148,7 @@ function showReferencePopup(m: maplibregl.Map, e: MapMouseEvent) {
 }
 
 export default function NetworkMap(props: Props) {
-  const { buildings, footprints, network, cables, drops, bbox, focus, tool, selection, area } = props
+  const { buildings, footprints, network, cables, drops, bbox, focus, tool, selection, area, readOnly } = props
   const container = useRef<HTMLDivElement>(null)
   const map = useRef<maplibregl.Map | null>(null)
   const [ready, setReady] = useState(false)
@@ -182,7 +184,7 @@ export default function NetworkMap(props: Props) {
       doubleClickZoom: false,
       // Le tessere servite dall'app (satellite Google) richiedono il login.
       transformRequest: (url) =>
-        url.startsWith(`${window.location.origin}/api/`) ? { url, headers: { Authorization: `Bearer ${tokenStore.get() ?? ''}` } } : { url },
+        url.startsWith(`${window.location.origin}/api/`) ? { url, credentials: 'same-origin' } : { url },
     })
     m.addControl(new maplibregl.NavigationControl(), 'top-right')
     m.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-left')
@@ -293,7 +295,7 @@ export default function NetworkMap(props: Props) {
     const renderRouteEdit = () => renderRouteEditData(m, live.current.edit)
     const resetRouteEdit = () => {
       const { selection: sel, tool: t } = live.current.props
-      live.current.edit = sel?.type === 'route' && t.type === 'select' ? buildRouteEdit(live.current.network, sel.id) : null
+      live.current.edit = sel?.type === 'route' && t.type === 'select' && !live.current.props.readOnly ? buildRouteEdit(live.current.network, sel.id) : null
       renderRouteEdit()
     }
     let vertexDrag: { index: number; moved: boolean; inserted: boolean } | null = null
@@ -592,7 +594,7 @@ export default function NetworkMap(props: Props) {
       const { tool: t, selection: sel } = live.current.props
       const id = Number(e.features?.[0]?.properties.id)
       // Si trascina solo il nodo già selezionato, per evitare spostamenti involontari.
-      if (t.type !== 'select' || sel?.type !== 'node' || sel.id !== id) return
+      if (live.current.props.readOnly || t.type !== 'select' || sel?.type !== 'node' || sel.id !== id) return
       e.preventDefault()
       dragging = { id, moved: false }
       m.getCanvas().style.cursor = 'grabbing'
@@ -607,7 +609,7 @@ export default function NetworkMap(props: Props) {
     m.on('touchstart', 'nodes', (e) => {
       const { tool: t, selection: sel } = live.current.props
       const id = Number(e.features?.[0]?.properties.id)
-      if (t.type !== 'select' || sel?.type !== 'node' || sel.id !== id || e.points.length !== 1) return
+      if (live.current.props.readOnly || t.type !== 'select' || sel?.type !== 'node' || sel.id !== id || e.points.length !== 1) return
       e.preventDefault()
       m.dragPan.disable()
       dragging = { id, moved: false }
@@ -704,9 +706,9 @@ export default function NetworkMap(props: Props) {
   // Vertici modificabili della tratta selezionata, aggiornati quando cambia la rete.
   useEffect(() => {
     if (!ready) return
-    live.current.edit = selection?.type === 'route' && tool.type === 'select' ? buildRouteEdit(network, selection.id) : null
+    live.current.edit = selection?.type === 'route' && tool.type === 'select' && !readOnly ? buildRouteEdit(network, selection.id) : null
     renderRouteEditData(map.current!, live.current.edit)
-  }, [ready, selection, network, tool])
+  }, [ready, selection, network, tool, readOnly])
 
   useEffect(() => {
     if (!ready || !bbox) return
@@ -835,8 +837,10 @@ export default function NetworkMap(props: Props) {
       draftCount < 3
         ? "Documentazione: clic per i vertici dell'area da stampare (almeno 3). Esc annulla."
         : "Clic per altri vertici, doppio clic o Invio per chiudere l'area, Backspace annulla un vertice."
-  if (tool.type === 'select' && selection?.type === 'node') hint = 'Trascina il nodo selezionato per spostarlo.'
-  if (tool.type === 'select' && selection?.type === 'route')
+  if (readOnly) {
+    // nessun suggerimento di trascinamento
+  } else if (tool.type === 'select' && selection?.type === 'node') hint = 'Trascina il nodo selezionato per spostarlo.'
+  if (!readOnly && tool.type === 'select' && selection?.type === 'route')
     hint = TOUCH
       ? 'Trascina i punti della tratta per cambiarne il percorso; i punti piccoli aggiungono un vertice.'
       : 'Trascina i punti della tratta per cambiarne il percorso; i punti piccoli aggiungono un vertice, doppio clic su un vertice lo toglie.'

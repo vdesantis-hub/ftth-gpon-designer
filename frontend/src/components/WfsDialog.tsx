@@ -182,10 +182,11 @@ interface PanelProps {
   layers: ReferenceLayer[]
   onChange: (layer: ReferenceLayer, changes: { visible?: boolean; color?: string }) => void
   onDelete: (layer: ReferenceLayer) => void
+  readOnly?: boolean
 }
 
 /** Elenco degli strati WFS scaricati: visibilità, colore, eliminazione. */
-export function ReferenceLayersPanel({ layers, onChange, onDelete }: PanelProps) {
+export function ReferenceLayersPanel({ layers, onChange, onDelete, readOnly = false }: PanelProps) {
   if (!layers.length) return null
   return (
     <div className="panel ref-layers">
@@ -199,17 +200,19 @@ export function ReferenceLayersPanel({ layers, onChange, onDelete }: PanelProps)
               title={l.visible ? 'Nascondi' : 'Mostra'}
               onChange={(e) => onChange(l, { visible: e.target.checked })}
             />
-            <input type="color" value={l.color} title="Colore" onChange={(e) => onChange(l, { color: e.target.value })} />
+            <input type="color" value={l.color} title="Colore" disabled={readOnly} onChange={(e) => onChange(l, { color: e.target.value })} />
             <span className="ref-name" title={`${l.source} · ${l.typename}`}>
               {l.name} <span className="muted small">({l.feature_count})</span>
             </span>
-            <button
-              className="link danger-text"
-              title="Elimina lo strato"
-              onClick={() => window.confirm(`Eliminare lo strato ${l.name}?`) && onDelete(l)}
-            >
-              ✕
-            </button>
+            {!readOnly && (
+              <button
+                className="link danger-text"
+                title="Elimina lo strato"
+                onClick={() => window.confirm(`Eliminare lo strato ${l.name}?`) && onDelete(l)}
+              >
+                ✕
+              </button>
+            )}
           </li>
         ))}
       </ul>

@@ -3,15 +3,22 @@ import { Link } from 'react-router-dom'
 import { useAuth } from '../auth'
 
 export default function Header({ children }: { children?: ReactNode }) {
-  const { user, logout } = useAuth()
+  const { user, logout, can } = useAuth()
   return (
     <header className="header">
       <Link to="/" className="brand">
         FTTH GPON Designer
       </Link>
       <div className="header-middle">{children}</div>
-      <span className="muted">{user?.name}</span>
-      <button className="link" onClick={logout}>
+      {can('utenti') && (
+        <Link to="/utenti" className="header-link">
+          Utenti
+        </Link>
+      )}
+      <Link to="/account" className="muted header-user" title={user?.role_label}>
+        {user?.name}
+      </Link>
+      <button className="link" onClick={() => logout()}>
         Esci
       </button>
     </header>

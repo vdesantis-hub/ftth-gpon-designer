@@ -8,7 +8,18 @@ class Settings(BaseSettings):
 
     database_url: str = "postgresql+psycopg://ftth:ftth@localhost:5432/ftth"
     secret_key: str = "cambia-questa-chiave"
-    access_token_minutes: int = 60 * 12
+    # Accesso: la sessione scade dopo questi minuti senza attività e comunque dopo queste ore.
+    session_idle_minutes: int = 60
+    session_max_hours: int = 12
+    # Cookie solo su HTTPS (lasciare true: Caddy serve l'app in HTTPS; localhost va bene anche in http).
+    cookie_secure: bool = True
+    # Seconda verifica con app di autenticazione obbligatoria per tutti.
+    totp_required: bool = True
+    totp_issuer: str = "FTTH GPON Designer"
+    login_max_failures: int = 5
+    login_lock_minutes: int = 15
+    # Documentazione interattiva delle API (/api/docs): spenta su internet.
+    api_docs: bool = False
     cors_origins: list[str] = ["http://localhost:5173"]
     max_upload_mb: int = 50
     # Sfondo delle tavole PDF: tessere XYZ in Web Mercator.

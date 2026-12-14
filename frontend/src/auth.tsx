@@ -1,46 +1,59 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
-import { api, tokenStore, type User } from './api'
+import { api, type Permission, type User } from './api'
 
 interface AuthState {
   user: User | null
   loading: boolean
-  login: (email: string, password: string) => Promise<void>
-  logout: () => void
+  setUser: (user: User | null) => void
+  refresh: () => Promise<void>
+  logout: () => Promise<void>
+  can: (permission: Permission) => boolean
 }
 
 const AuthContext = createContext<AuthState | null>(null)
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null)
-  const [loading, setLoading] = useState(() => tokenStore.get() !== null)
+  const [loading, setLoading] = useState(true)
+
+  const refresh = useCallback(async () => {
+    try {
+      setUser(await api.me())
+    } catch {
+      setUser(null)
+    }
+  }, [])
 
   useEffect(() => {
-    if (!tokenStore.get()) return
+    // La sessione è nel cookie: si chiede al server chi siamo.
     api
       .me()
-      .then(setUser)
-      .catch(() => tokenStore.clear())
+      .then(setUser, () => setUser(null))
       .finally(() => setLoading(false))
   }, [])
 
   useEffect(() => {
     const onLogout = () => setUser(null)
+    const onPassword = () => setUser((u) => (u ? { ...u, must_change_password: true } : u))
     window.addEventListener('ftth:logout', onLogout)
-    return () => window.removeEventListener('ftth:logout', onLogout)
+    window.addEventListener('ftth:password', onPassword)
+    return () => {
+      window.removeEventListener('ftth:logout', onLogout)
+      window.removeEventListener('ftth:password', onPassword)
+    }
   }, [])
 
-  const login = useCallback(async (email: string, password: string) => {
-    const { access_token } = await api.login(email, password)
-    tokenStore.set(access_token)
-    setUser(await api.me())
+  const logout = useCallback(async () => {
+    try {
+      await api.logout()
+    } finally {
+      setUser(null)
+    }
   }, [])
 
-  const logout = useCallback(() => {
-    tokenStore.clear()
-    setUser(null)
-  }, [])
+  const can = useCallback((permission: Permission) => !!user?.permissions.includes(permission), [user])
 
-  return <AuthContext.Provider value={{ user, loading, login, logout }}>{children}</AuthContext.Provider>
+  return <AuthContext.Provider value={{ user, loading, setUser, refresh, logout, can }}>{children}</AuthContext.Provider>
 }
 
 // eslint-disable-next-line react-refresh/only-export-components
