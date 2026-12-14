@@ -152,7 +152,7 @@ export const api = {
   users: () => request<AdminUser[]>('/users'),
   createUser: (body: { email: string; name: string; role: Role }) =>
     request<AdminUser & { temporary_password: string }>('/users', { method: 'POST', body: JSON.stringify(body) }),
-  updateUser: (id: number, changes: { name?: string; role?: Role; active?: boolean }) =>
+  updateUser: (id: number, changes: { email?: string; name?: string; role?: Role; active?: boolean }) =>
     request<AdminUser>(`/users/${id}`, { method: 'PATCH', body: JSON.stringify(changes) }),
   resetPassword: (id: number) => request<{ temporary_password: string }>(`/users/${id}/reset-password`, { method: 'POST' }),
   reset2fa: (id: number) => request<AdminUser>(`/users/${id}/reset-2fa`, { method: 'POST' }),

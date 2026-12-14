@@ -298,6 +298,12 @@ def update_user(user_id: int, data: UserUpdate, request: Request, admin: User = 
     losing_admin = (changes.get("role", user.role) != "amministratore" or changes.get("active", user.active) is False)
     if user.role == "amministratore" and losing_admin and _other_admins(db, user) == 0:
         raise HTTPException(status.HTTP_409_CONFLICT, "Deve restare almeno un amministratore attivo")
+    if changes.get("email") and changes["email"].lower() != user.email:
+        email = changes["email"].lower()
+        if db.scalar(select(User.id).where(func.lower(User.email) == email, User.id != user.id)):
+            raise HTTPException(status.HTTP_409_CONFLICT, f"L'email {email} è già usata da un altro utente")
+        changes["email"] = f"{user.email} → {email}"
+        user.email = email
     if "name" in changes and changes["name"]:
         user.name = changes["name"].strip()
     if changes.get("role"):

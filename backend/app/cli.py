@@ -57,6 +57,19 @@ def unlock(email: str) -> None:
     print(f"{email} sbloccato.")
 
 
+def set_email(email: str, new_email: str) -> None:
+    new_email = new_email.strip().lower()
+    if "@" not in new_email:
+        sys.exit("Email non valida.")
+    with SessionLocal() as db:
+        user = _user(db, email)
+        if db.scalar(select(User).where(func.lower(User.email) == new_email, User.id != user.id)):
+            sys.exit(f"L'email {new_email} è già usata da un altro utente.")
+        user.email = new_email
+        db.commit()
+    print(f"Email cambiata: {email} → {new_email}. La password e l'app di autenticazione restano le stesse.")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="python -m app.cli")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -67,6 +80,9 @@ def main() -> None:
     for name, help_text in (("reset-2fa", "Azzera l'app di autenticazione di un utente"), ("unlock", "Sblocca un utente")):
         p = sub.add_parser(name, help=help_text)
         p.add_argument("--email", required=True)
+    change = sub.add_parser("set-email", help="Cambia l'email (nome di accesso) di un utente")
+    change.add_argument("--email", required=True, help="Email attuale")
+    change.add_argument("--new-email", required=True)
     args = parser.parse_args()
     if args.command == "create-admin":
         create_admin(args.email, args.name, args.password)
@@ -74,6 +90,8 @@ def main() -> None:
         reset_2fa(args.email)
     elif args.command == "unlock":
         unlock(args.email)
+    elif args.command == "set-email":
+        set_email(args.email, args.new_email)
 
 
 if __name__ == "__main__":

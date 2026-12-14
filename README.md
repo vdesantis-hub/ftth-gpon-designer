@@ -47,13 +47,14 @@ L'app è pensata per stare su internet, quindi l'accesso è protetto:
 | Tecnico | vede tutto; modifica solo cartelle, giunzioni e note dei nodi |
 | Consultazione | vede, stampa la documentazione ed esporta |
 
-L'amministratore crea gli utenti da **Utenti** (in alto a destra): l'app genera una password provvisoria da comunicare a voce, che l'utente cambia al primo accesso. Da lì si cambia ruolo, si disattiva un utente, si reimposta la password o si azzera la verifica in due passi (per chi ha cambiato telefono).
+L'amministratore crea gli utenti da **Utenti** (in alto a destra): l'app genera una password provvisoria da comunicare a voce, che l'utente cambia al primo accesso. Da lì si cambia email (solo gli amministratori, per sé e per gli altri), ruolo, si disattiva un utente, si reimposta la password o si azzera la verifica in due passi (per chi ha cambiato telefono).
 
 Dal server, se l'unico amministratore resta fuori:
 
 ```bash
 docker compose exec backend python -m app.cli reset-2fa --email tu@azienda.it   # riattiva la verifica al prossimo accesso
 docker compose exec backend python -m app.cli unlock --email tu@azienda.it      # sblocca dopo troppi tentativi
+docker compose exec backend python -m app.cli set-email --email vecchia@azienda.it --new-email nuova@azienda.it
 ```
 
 Gli utenti già esistenti prima di questo aggiornamento diventano Amministratore (se lo erano) o Progettista, e al primo accesso attivano l'app di autenticazione.

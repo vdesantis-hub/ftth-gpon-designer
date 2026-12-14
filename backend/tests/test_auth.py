@@ -179,3 +179,14 @@ def test_admin_user_management(web, client, admin_headers):
     assert [r["role"] for r in roles] == ["amministratore", "progettista", "tecnico", "consultazione"]
     actions = {e["action"] for e in client.get("/api/audit", headers=admin_headers).json()}
     assert {"accesso", "verifica_attivata", "utente_modificato", "verifica_azzerata", "password_reimpostata"} <= actions
+
+
+def test_change_email(client, admin_headers, user_headers):
+    users = client.get("/api/users", headers=admin_headers).json()
+    other = next(u for u in users if u["role"] == "progettista")
+    admin = next(u for u in users if u["role"] == "amministratore")
+    r = client.patch(f"/api/users/{other['id']}", json={"email": "Nuova.Email@Azienda.it"}, headers=admin_headers)
+    assert r.status_code == 200 and r.json()["email"] == "nuova.email@azienda.it"
+    assert client.patch(f"/api/users/{admin['id']}", json={"email": "nuova.email@azienda.it"}, headers=admin_headers).status_code == 409
+    assert client.patch(f"/api/users/{admin['id']}", json={"email": "non-valida"}, headers=admin_headers).status_code == 422
+    assert client.patch(f"/api/users/{admin['id']}", json={"email": "x@y.it"}, headers=user_headers).status_code == 403

@@ -33,7 +33,7 @@ const date = (s: string | null) => (s ? fmt.format(new Date(s.endsWith('Z') ? s 
 
 /** Gestione utenti e registro (solo amministratori). */
 export default function UsersPage() {
-  const { user: me } = useAuth()
+  const { user: me, refresh } = useAuth()
   const [users, setUsers] = useState<AdminUser[] | null>(null)
   const [log, setLog] = useState<AuditEntry[] | null>(null)
   const [tab, setTab] = useState<'utenti' | 'registro'>('utenti')
@@ -170,6 +170,19 @@ export default function UsersPage() {
                               Sblocca
                             </button>
                           )}
+                          <button
+                            className="link"
+                            onClick={() => {
+                              const email = window.prompt(`Nuova email per ${u.name}:`, u.email)?.trim()
+                              if (email && email !== u.email)
+                                act(async () => {
+                                  await api.updateUser(u.id, { email })
+                                  if (u.id === me?.id) await refresh()
+                                }, `Email di ${u.name} cambiata in ${email}: da ora si entra con questa`)
+                            }}
+                          >
+                            Cambia email
+                          </button>
                           <button
                             className="link"
                             onClick={() =>
