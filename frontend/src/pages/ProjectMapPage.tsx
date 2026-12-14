@@ -247,6 +247,8 @@ export default function ProjectMapPage() {
         setSelection({ type: 'cable', id: cable.properties.id })
       }, 'Cavo inserito'),
     onMoveNode: (id: number, coordinates: Coordinate) => act(() => api.updateNode(projectId, id, { coordinates })),
+    onReshapeRoute: (id: number, coordinates: Coordinate[]) =>
+      act(() => api.updateRoute(projectId, id, { coordinates }), 'Percorso della tratta aggiornato'),
     onSelect: select,
     onCancelTool: () => setTool({ type: 'select' }),
   }

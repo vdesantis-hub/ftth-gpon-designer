@@ -129,6 +129,15 @@ class RouteUpdate(BaseModel):
     depth_cm: int | None = Field(default=None, ge=0, le=1000)
     notes: str | None = Field(default=None, max_length=1000)
     ducts: list[DuctIn] | None = None
+    # Nuovo tracciato: gli estremi agganciati a un nodo restano sul nodo.
+    coordinates: list[Coordinate] | None = Field(default=None, min_length=2)
+
+    @field_validator("coordinates")
+    @classmethod
+    def _coords(cls, v: list[Coordinate] | None) -> list[Coordinate] | None:
+        for c in v or []:
+            _check_coordinate(c)
+        return v
 
 
 class NetworkOut(BaseModel):

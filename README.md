@@ -109,6 +109,9 @@ ortofoto imposta `VITE_ORTHO_TILES` con un servizio di cui hai i diritti d'uso.
   collegati a quel nodo.
 - **Modifica**: con *Seleziona* clicca un nodo o una tratta per modificarne attributi, tubi e minitubi. Un nodo
   selezionato si può trascinare, e le tratte collegate lo seguono.
+- **Percorso della tratta**: selezionata una tratta, trascina i suoi vertici (pallini bianchi) per spostarla; i
+  pallini piccoli a metà dei segmenti aggiungono un vertice, il doppio clic su un vertice lo toglie. Gli estremi
+  agganciati a un nodo restano sul nodo (si spostano spostando il nodo); i cavi che passano nella tratta la seguono.
 - **Riepilogo**: metri per tipo di posa, metri di tubo per diametro e numero di nodi per tipo.
 
 ## Rete ottica

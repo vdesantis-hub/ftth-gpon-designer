@@ -137,7 +137,7 @@ export const api = {
   updateRoute: (
     projectId: number,
     routeId: number,
-    changes: { laying?: LayingType; depth_cm?: number | null; notes?: string | null; ducts?: Duct[] },
+    changes: { laying?: LayingType; depth_cm?: number | null; notes?: string | null; ducts?: Duct[]; coordinates?: Coordinate[] },
   ) =>
     request<RouteFeature>(`/projects/${projectId}/routes/${routeId}`, { method: 'PATCH', body: JSON.stringify(changes) }),
   deleteRoute: (projectId: number, routeId: number) =>

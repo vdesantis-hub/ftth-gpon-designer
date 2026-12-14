@@ -124,3 +124,29 @@ def test_network_is_scoped_to_project(client, user_headers):
     # Eliminare il progetto elimina la sua rete.
     client.delete(f"/api/projects/{p1}", headers=user_headers)
     assert client.get(f"/api/projects/{p2}/network", headers=user_headers).json()["nodes"]["features"] == []
+
+
+def test_reshape_route_keeps_attached_ends(client, user_headers):
+    pid = _project(client, user_headers)
+    n1 = _node(client, user_headers, pid, "pozzetto", A)["id"]
+    n2 = _node(client, user_headers, pid, "pozzetto", B)["id"]
+    route = _route(client, user_headers, pid, [A, B]).json()
+    url = f"/api/projects/{pid}/routes/{route['id']}"
+    mid = (12.9006, 41.4605)
+    # Gli estremi inviati lontano dai nodi tornano sui nodi; il vertice intermedio resta.
+    r = client.patch(url, json={"coordinates": [(12.89, 41.45), mid, (12.91, 41.47)]}, headers=user_headers)
+    assert r.status_code == 200, r.text
+    assert r.json()["geometry"]["coordinates"] == [list(A), list(mid), list(B)]
+    props = r.json()["properties"]
+    assert props["start_node_id"] == n1 and props["end_node_id"] == n2
+    assert props["length_m"] > route["properties"]["length_m"] + 10
+
+    # Tratta libera: l'estremo trascinato vicino a un nodo si aggancia.
+    free = _route(client, user_headers, pid, [(12.95, 41.5), (12.951, 41.5)]).json()
+    r = client.patch(f"/api/projects/{pid}/routes/{free['id']}", json={"coordinates": [(12.95, 41.5), (C[0], C[1] + 0.00001)]}, headers=user_headers)
+    assert r.json()["properties"]["end_node_id"] is None  # C non è un nodo
+    n3 = _node(client, user_headers, pid, "pte", C)["id"]
+    r = client.patch(f"/api/projects/{pid}/routes/{free['id']}", json={"coordinates": [(12.95, 41.5), (C[0], C[1] + 0.00001)]}, headers=user_headers)
+    assert r.json()["properties"]["end_node_id"] == n3 and r.json()["geometry"]["coordinates"][-1] == list(C)
+
+    assert client.patch(url, json={"coordinates": [A]}, headers=user_headers).status_code == 422

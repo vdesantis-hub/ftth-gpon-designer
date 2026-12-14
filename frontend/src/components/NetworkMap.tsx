@@ -72,6 +72,8 @@ interface Props {
   onCreateRoute: (coordinates: Coordinate[]) => void
   onCreateCable: (startNodeId: number, endNodeId: number) => void
   onMoveNode: (id: number, coordinates: Coordinate) => void
+  /** Nuovo tracciato di una tratta (vertici trascinati, aggiunti o tolti). */
+  onReshapeRoute?: (id: number, coordinates: Coordinate[]) => void
   onSelect: (selection: Selection) => void
   onCancelTool: () => void
   /** Area disegnata con lo strumento "area" (anello aperto, almeno 3 vertici). */
@@ -82,6 +84,44 @@ interface Props {
   referenceLayers?: ReferenceLayer[]
   /** Riquadro visibile (ovest, sud, est, nord), a ogni spostamento della mappa. */
   onViewChange?: (bbox: [number, number, number, number]) => void
+}
+
+type RouteEdit = { id: number; coords: Coordinate[]; startLocked: boolean; endLocked: boolean }
+
+/** Tratta selezionata pronta da modificare: gli estremi agganciati a un nodo non si trascinano. */
+function buildRouteEdit(network: Network | null, routeId: number): RouteEdit | null {
+  const f = network?.routes.features.find((r) => r.properties.id === routeId)
+  if (!f) return null
+  return {
+    id: routeId,
+    coords: f.geometry.coordinates.map((c) => [c[0], c[1]] as Coordinate),
+    startLocked: f.properties.start_node_id !== null,
+    endLocked: f.properties.end_node_id !== null,
+  }
+}
+
+function renderRouteEditData(m: maplibregl.Map, edit: RouteEdit | null) {
+  const source = m.getSource('route-edit') as GeoJSONSource | undefined
+  if (!source) return
+  if (!edit) return source.setData(EMPTY)
+  const { coords } = edit
+  const last = coords.length - 1
+  const features: FeatureCollection['features'] = [
+    { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: coords } },
+  ]
+  coords.forEach((c, i) => {
+    if ((i === 0 && edit.startLocked) || (i === last && edit.endLocked)) return
+    features.push({ type: 'Feature', properties: { kind: 'vertex', i }, geometry: { type: 'Point', coordinates: c } })
+  })
+  for (let i = 0; i < last; i++) {
+    const [a, b] = [coords[i], coords[i + 1]]
+    features.push({
+      type: 'Feature',
+      properties: { kind: 'mid', i },
+      geometry: { type: 'Point', coordinates: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] },
+    })
+  }
+  source.setData({ type: 'FeatureCollection', features })
 }
 
 /** Attributi dell'elemento di uno strato WFS sotto il clic, in un fumetto. */
@@ -119,7 +159,13 @@ export default function NetworkMap(props: Props) {
   const cableStart = cableStartState?.tool === tool ? cableStartState.code : null
 
   // Valori letti dai gestori di eventi registrati una sola volta.
-  const live = useRef({ props, draft: [] as Coordinate[], network, cableStart: null as number | null })
+  const live = useRef({
+    props,
+    draft: [] as Coordinate[],
+    network,
+    cableStart: null as number | null,
+    edit: null as RouteEdit | null,
+  })
   // Comandi del disegno in corso, usati anche dai pulsanti a schermo (tablet e smartphone).
   const controls = useRef({ finish: () => {}, undo: () => {}, cancel: () => {} })
   useEffect(() => {
@@ -243,6 +289,70 @@ export default function NetworkMap(props: Props) {
     }
     controls.current = { finish: () => finishRoute(), undo: undoPoint, cancel: cancelDraw }
 
+    // --- Modifica del tracciato della tratta selezionata ---
+    const renderRouteEdit = () => renderRouteEditData(m, live.current.edit)
+    const resetRouteEdit = () => {
+      const { selection: sel, tool: t } = live.current.props
+      live.current.edit = sel?.type === 'route' && t.type === 'select' ? buildRouteEdit(live.current.network, sel.id) : null
+      renderRouteEdit()
+    }
+    let vertexDrag: { index: number; moved: boolean; inserted: boolean } | null = null
+
+    const startVertexDrag = (feature: maplibregl.MapGeoJSONFeature | undefined) => {
+      const edit = live.current.edit
+      if (!edit || !feature || live.current.props.tool.type !== 'select') return false
+      const i = Number(feature.properties.i)
+      if (feature.properties.kind === 'mid') {
+        const a = edit.coords[i]
+        const b = edit.coords[i + 1]
+        edit.coords.splice(i + 1, 0, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2])
+        vertexDrag = { index: i + 1, moved: false, inserted: true }
+      } else {
+        vertexDrag = { index: i, moved: false, inserted: false }
+      }
+      m.dragPan.disable()
+      return true
+    }
+
+    const moveVertex = (e: MapMouseEvent) => {
+      const edit = live.current.edit
+      if (!vertexDrag || !edit) return
+      vertexDrag.moved = true
+      const { coord, snapped } = snap(e)
+      showSnap(snapped ? coord : null)
+      edit.coords[vertexDrag.index] = coord
+      renderRouteEdit()
+    }
+
+    const endVertexDrag = () => {
+      const edit = live.current.edit
+      if (!vertexDrag || !edit) return
+      const { moved } = vertexDrag
+      vertexDrag = null
+      m.dragPan.enable()
+      showSnap(null)
+      if (moved) live.current.props.onReshapeRoute?.(edit.id, edit.coords.map((c) => [...c] as Coordinate))
+      else resetRouteEdit()
+    }
+
+    m.on('mousedown', 'route-vertices', (e: MapLayerMouseEvent) => {
+      if (startVertexDrag(e.features?.[0])) e.preventDefault()
+    })
+    m.on('touchstart', 'route-vertices', (e) => {
+      if (e.points.length === 1 && startVertexDrag(e.features?.[0])) e.preventDefault()
+    })
+    // Doppio clic su un vertice intermedio: lo toglie.
+    m.on('dblclick', 'route-vertices', (e: MapLayerMouseEvent) => {
+      const edit = live.current.edit
+      const f = e.features?.[0]
+      if (!edit || !f || f.properties.kind !== 'vertex') return
+      e.preventDefault()
+      const i = Number(f.properties.i)
+      if (i === 0 || i === edit.coords.length - 1 || edit.coords.length <= 2) return
+      const coords = edit.coords.filter((_c, k) => k !== i)
+      live.current.props.onReshapeRoute?.(edit.id, coords)
+    })
+
     const reportView = () => {
       const b = m.getBounds()
       live.current.props.onViewChange?.([b.getWest(), b.getSouth(), b.getEast(), b.getNorth()])
@@ -260,6 +370,7 @@ export default function NetworkMap(props: Props) {
       m.addSource('draft', { type: 'geojson', data: EMPTY })
       m.addSource('snap', { type: 'geojson', data: EMPTY })
       m.addSource('area', { type: 'geojson', data: EMPTY })
+      m.addSource('route-edit', { type: 'geojson', data: EMPTY })
 
       m.addLayer({ id: 'area-fill', type: 'fill', source: 'area', paint: { 'fill-color': '#fd7e14', 'fill-opacity': 0.08 } })
       m.addLayer({
@@ -359,6 +470,26 @@ export default function NetworkMap(props: Props) {
         filter: ['==', ['geometry-type'], 'Point'],
         paint: { 'circle-radius': 4, 'circle-color': '#fff', 'circle-stroke-color': '#1f2933', 'circle-stroke-width': 2 },
       })
+      // Vertici della tratta selezionata: si trascinano per cambiarne il tracciato.
+      m.addLayer({
+        id: 'route-edit-line',
+        type: 'line',
+        source: 'route-edit',
+        filter: ['==', ['geometry-type'], 'LineString'],
+        paint: { 'line-color': '#1f2933', 'line-width': 2, 'line-dasharray': [2, 2] },
+      })
+      m.addLayer({
+        id: 'route-vertices',
+        type: 'circle',
+        source: 'route-edit',
+        filter: ['==', ['geometry-type'], 'Point'],
+        paint: {
+          'circle-radius': ['case', ['==', ['get', 'kind'], 'mid'], TOUCH ? 7 : 4, TOUCH ? 10 : 6],
+          'circle-color': ['case', ['==', ['get', 'kind'], 'mid'], 'rgba(255,255,255,0.7)', '#ffffff'],
+          'circle-stroke-color': '#1f2933',
+          'circle-stroke-width': ['case', ['==', ['get', 'kind'], 'mid'], 1, 2],
+        },
+      })
       m.addLayer({
         id: 'snap',
         type: 'circle',
@@ -428,6 +559,7 @@ export default function NetworkMap(props: Props) {
       const { tool: t } = live.current.props
       const canvas = m.getCanvas()
       if (dragging) return moveDrag(e.lngLat)
+      if (vertexDrag) return moveVertex(e)
       if (t.type === 'route') {
         const { coord, snapped } = snap(e)
         showSnap(snapped ? coord : null)
@@ -448,6 +580,10 @@ export default function NetworkMap(props: Props) {
         canvas.style.cursor = m.queryRenderedFeatures(e.point, { layers: ['nodes'] }).length ? 'pointer' : 'crosshair'
         return
       }
+      if (live.current.edit && m.queryRenderedFeatures(e.point, { layers: ['route-vertices'] }).length) {
+        canvas.style.cursor = 'move'
+        return
+      }
       const over = m.queryRenderedFeatures(e.point, { layers: ['nodes', 'cables', 'routes', 'buildings'] }).length > 0
       canvas.style.cursor = over ? 'pointer' : ''
     })
@@ -462,7 +598,10 @@ export default function NetworkMap(props: Props) {
       m.getCanvas().style.cursor = 'grabbing'
     })
 
-    m.on('mouseup', (e) => endDrag(e.lngLat))
+    m.on('mouseup', (e) => {
+      endDrag(e.lngLat)
+      endVertexDrag()
+    })
 
     // Trascinamento del nodo selezionato con il dito.
     m.on('touchstart', 'nodes', (e) => {
@@ -477,9 +616,15 @@ export default function NetworkMap(props: Props) {
       if (dragging) {
         e.preventDefault()
         moveDrag(e.lngLat)
+      } else if (vertexDrag) {
+        e.preventDefault()
+        moveVertex(e as unknown as MapMouseEvent)
       }
     })
-    m.on('touchend', (e) => endDrag(e.lngLat))
+    m.on('touchend', (e) => {
+      endDrag(e.lngLat)
+      endVertexDrag()
+    })
 
     const onKey = (ev: KeyboardEvent) => {
       if (live.current.props.tool.type === 'select') return
@@ -496,6 +641,8 @@ export default function NetworkMap(props: Props) {
     window.addEventListener('keydown', onKey)
 
     map.current = m
+    // Solo in sviluppo: accesso alla mappa per le prove automatiche.
+    if (import.meta.env.DEV) (window as unknown as { __ftthMap?: maplibregl.Map }).__ftthMap = m
     return () => {
       window.removeEventListener('keydown', onKey)
       m.remove()
@@ -553,6 +700,13 @@ export default function NetworkMap(props: Props) {
     m.setPaintProperty('nodes', 'circle-stroke-color', ['case', ['==', ['get', 'id'], nodeId], '#fab005', '#ffffff'])
     m.setPaintProperty('nodes', 'circle-stroke-width', ['case', ['==', ['get', 'id'], nodeId], 4, 2])
   }, [ready, selection])
+
+  // Vertici modificabili della tratta selezionata, aggiornati quando cambia la rete.
+  useEffect(() => {
+    if (!ready) return
+    live.current.edit = selection?.type === 'route' && tool.type === 'select' ? buildRouteEdit(network, selection.id) : null
+    renderRouteEditData(map.current!, live.current.edit)
+  }, [ready, selection, network, tool])
 
   useEffect(() => {
     if (!ready || !bbox) return
@@ -682,6 +836,10 @@ export default function NetworkMap(props: Props) {
         ? "Documentazione: clic per i vertici dell'area da stampare (almeno 3). Esc annulla."
         : "Clic per altri vertici, doppio clic o Invio per chiudere l'area, Backspace annulla un vertice."
   if (tool.type === 'select' && selection?.type === 'node') hint = 'Trascina il nodo selezionato per spostarlo.'
+  if (tool.type === 'select' && selection?.type === 'route')
+    hint = TOUCH
+      ? 'Trascina i punti della tratta per cambiarne il percorso; i punti piccoli aggiungono un vertice.'
+      : 'Trascina i punti della tratta per cambiarne il percorso; i punti piccoli aggiungono un vertice, doppio clic su un vertice lo toglie.'
   // Su tablet e smartphone: "tocca" al posto di "clic", e i pulsanti a schermo al posto di tastiera e doppio clic.
   if (hint && TOUCH) {
     hint = hint

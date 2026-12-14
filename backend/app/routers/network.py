@@ -249,9 +249,41 @@ def update_route(
             setattr(route, key, changes[key])
     if data.ducts is not None:
         route.ducts = [Duct(**d.model_dump()) for d in data.ducts]
+    if data.coordinates is not None:
+        _reshape_route(db, project_id, route, data.coordinates)
     db.commit()
     db.expire_all()
     return _route_feature(*_load_route(db, project_id, route_id))
+
+
+def _node_xy(db: Session, node_id: int) -> tuple[float, float]:
+    return tuple(db.execute(select(func.ST_X(Node.location), func.ST_Y(Node.location)).where(Node.id == node_id)).one())
+
+
+def _reshape_route(db: Session, project_id: int, route: Route, coordinates: list) -> None:
+    """Nuovo tracciato della tratta. Un estremo agganciato a un nodo resta sul nodo (si sposta
+    spostando il nodo); un estremo libero si aggancia al nodo vicino, come quando si disegna."""
+    coords = [tuple(c) for c in coordinates]
+    coords = [c for i, c in enumerate(coords) if i == 0 or c != coords[i - 1]]
+    ends = []
+    for index, node_id in ((0, route.start_node_id), (-1, route.end_node_id)):
+        if node_id is not None:
+            coords[index] = _node_xy(db, node_id)
+            ends.append(node_id)
+        else:
+            near = _nearest_node(db, project_id, *coords[index])
+            if near:
+                coords[index] = (near[1], near[2])
+            ends.append(near[0] if near else None)
+    coords = [c for i, c in enumerate(coords) if i == 0 or c != coords[i - 1]]
+    if len(coords) < 2:
+        raise HTTPException(status_code=422, detail="Una tratta richiede almeno due punti distinti")
+    if ends[0] is not None and ends[0] == ends[1] and len(coords) == 2:
+        raise HTTPException(status_code=422, detail="La tratta inizia e finisce sullo stesso nodo")
+    route.start_node_id, route.end_node_id = ends
+    route.geom = from_shape(LineString(coords), srid=SRID)
+    db.flush()
+    _recompute_length(db, route.id)
 
 
 @router.delete("/routes/{route_id}", status_code=status.HTTP_204_NO_CONTENT)
