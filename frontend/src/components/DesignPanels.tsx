@@ -177,7 +177,7 @@ const EXPORTS: { format: ExportFormat; label: string; hint: string }[] = [
   { format: 'geojson', label: 'GeoJSON', hint: 'Archivio zip, un file per livello' },
 ]
 
-const BACKGROUND_LABELS: Record<PdfBackground, string> = { mappa: 'Mappa OpenStreetMap', google: 'Satellite Google', ortofoto: 'Ortofoto', nessuno: 'Nessuno' }
+const BACKGROUND_LABELS: Record<PdfBackground, string> = { mappa: 'Mappa OpenStreetMap', google: 'Satellite Google', google_ibrido: 'Ibrido Google (satellite con strade e nomi)', ortofoto: 'Ortofoto', nessuno: 'Nessuno' }
 
 export function ExportSection({ projectId, onDocArea, onDocAll }: { projectId: number; onDocArea: () => void; onDocAll: () => void }) {
   const [busy, setBusy] = useState<ExportFormat | null>(null)

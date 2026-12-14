@@ -22,7 +22,13 @@ class GoogleTilesError(RuntimeError):
 
 
 _lock = threading.Lock()
-_session: dict | None = None
+_sessions: dict[tuple[str, str], dict] = {}
+
+# "satellite": solo immagini; "ibrido": immagini con strade e nomi (layerRoadmap).
+STYLES = {
+    "satellite": {"mapType": "satellite"},
+    "ibrido": {"mapType": "satellite", "layerTypes": ["layerRoadmap"]},
+}
 
 
 def _request(url: str, data: dict | None = None, timeout: float = 10) -> tuple[bytes, dict]:
@@ -38,34 +44,33 @@ def _request(url: str, data: dict | None = None, timeout: float = 10) -> tuple[b
         raise GoogleTilesError(f"Google non raggiungibile: {exc}") from exc
 
 
-def session(key: str) -> str:
-    """Token di sessione per le tessere satellitari, riusato fino a un'ora prima della scadenza."""
-    global _session
+def session(key: str, style: str = "satellite") -> str:
+    """Token di sessione per lo stile richiesto, riusato fino a un'ora prima della scadenza."""
     with _lock:
-        if _session and _session["key"] == key and _session["expiry"] - 3600 > time.time():
-            return _session["token"]
+        cached = _sessions.get((key, style))
+        if cached and cached["expiry"] - 3600 > time.time():
+            return cached["token"]
         raw, _ = _request(
             f"{API}/v1/createSession?key={urllib.parse.quote(key)}",
-            {"mapType": "satellite", "language": "it-IT", "region": "IT"},
+            {**STYLES[style], "language": "it-IT", "region": "IT"},
         )
         data = json.loads(raw)
-        _session = {"key": key, "token": data["session"], "expiry": float(data.get("expiry", time.time() + 86400))}
-        return _session["token"]
+        _sessions[(key, style)] = {"token": data["session"], "expiry": float(data.get("expiry", time.time() + 86400))}
+        return data["session"]
 
 
 def reset_session() -> None:
-    global _session
     with _lock:
-        _session = None
+        _sessions.clear()
 
 
-def tile_template(key: str) -> str:
+def tile_template(key: str, style: str = "satellite") -> str:
     """Modello di URL {z}/{x}/{y} con sessione e chiave (solo per l'uso sul server)."""
-    return f"{API}/v1/2dtiles/{{z}}/{{x}}/{{y}}?session={session(key)}&key={urllib.parse.quote(key)}"
+    return f"{API}/v1/2dtiles/{{z}}/{{x}}/{{y}}?session={session(key, style)}&key={urllib.parse.quote(key)}"
 
 
-def tile(key: str, z: int, x: int, y: int) -> tuple[bytes, dict]:
-    url = tile_template(key).replace("{z}", str(z)).replace("{x}", str(x)).replace("{y}", str(y))
+def tile(key: str, z: int, x: int, y: int, style: str = "satellite") -> tuple[bytes, dict]:
+    url = tile_template(key, style).replace("{z}", str(z)).replace("{x}", str(x)).replace("{y}", str(y))
     return _request(url)
 
 
@@ -74,10 +79,12 @@ def fetch_tile(url: str, timeout: float, cache_dir: str | None = None) -> bytes:
     return _request(url, timeout=timeout)[0]
 
 
-def copyright_text(key: str, zoom: int, north: float, south: float, east: float, west: float) -> str:
+def copyright_text(
+    key: str, zoom: int, north: float, south: float, east: float, west: float, style: str = "satellite"
+) -> str:
     """Attribuzione da mostrare per l'area visibile."""
     params = urllib.parse.urlencode(
-        {"session": session(key), "key": key, "zoom": zoom, "north": north, "south": south, "east": east, "west": west}
+        {"session": session(key, style), "key": key, "zoom": zoom, "north": north, "south": south, "east": east, "west": west}
     )
     try:
         raw, _ = _request(f"{API}/tile/v1/viewport?{params}")

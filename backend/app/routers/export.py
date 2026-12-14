@@ -33,7 +33,7 @@ from app.services.design import project_rules
 router = APIRouter(prefix="/api/projects/{project_id}", tags=["export"])
 
 ExportFormat = Literal["gpkg", "shp", "geojson", "kml", "dxf", "pdf"]
-Background = Literal["mappa", "google", "ortofoto", "nessuno"]
+Background = Literal["mappa", "google", "google_ibrido", "ortofoto", "nessuno"]
 
 MEDIA = {
     "gpkg": ("application/geopackage+sqlite3", "gpkg"),
@@ -86,7 +86,7 @@ def background_options() -> list[str]:
     settings = get_settings()
     options = ["mappa"]
     if settings.google_maps_api_key:
-        options.append("google")
+        options += ["google", "google_ibrido"]
     if settings.ortho_tiles_url:
         options.append("ortofoto")
     return [*options, "nessuno"]
@@ -96,7 +96,8 @@ def _basemap(sfondo: str):
     settings = get_settings()
     if sfondo == "nessuno":
         return None
-    if sfondo == "google":
+    if sfondo in ("google", "google_ibrido"):
+        style = "ibrido" if sfondo == "google_ibrido" else "satellite"
         if not settings.google_maps_api_key:
             raise HTTPException(422, "Satellite Google non configurato sul server (GOOGLE_MAPS_API_KEY).")
         key = settings.google_maps_api_key
@@ -105,9 +106,9 @@ def _basemap(sfondo: str):
             xmin, ymin, xmax, ymax = bounds
             (west, south), (east, north) = Transformer.from_crs(3857, 4326, always_xy=True).itransform([(xmin, ymin), (xmax, ymax)])
             zoom = choose_zoom(bounds, 2400)
-            note = google_tiles.copyright_text(key, zoom, north, south, east, west)
+            note = google_tiles.copyright_text(key, zoom, north, south, east, west, style)
             # Niente cache su disco per le tessere di Google.
-            return build_basemap(bounds, template=google_tiles.tile_template(key), attribution=f"Google Maps · {note}",
+            return build_basemap(bounds, template=google_tiles.tile_template(key, style), attribution=f"Google Maps · {note}",
                                  timeout=settings.tile_timeout_s, cache_dir=None, fetch=google_tiles.fetch_tile)
 
         return google_basemap

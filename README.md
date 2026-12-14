@@ -71,8 +71,8 @@ nella finestra di import:
 
 ### Satellite di Google
 
-Con una chiave della **Map Tiles API** di Google compare il pulsante **Satellite Google** sulla mappa e lo sfondo
-"Satellite Google" per le tavole PDF. La chiave resta sul server: il browser chiede le tessere all'app, che le
+Con una chiave della **Map Tiles API** di Google compaiono i pulsanti **Satellite Google** e **Ibrido Google**
+(satellite con strade e nomi) sulla mappa, e gli stessi due sfondi per le tavole PDF. La chiave resta sul server: il browser chiede le tessere all'app, che le
 inoltra a Google senza salvarle (come chiedono le regole d'uso); logo e copyright di Google sono sempre visibili.
 
 1. Su [console.cloud.google.com](https://console.cloud.google.com) crea un progetto e attiva la fatturazione

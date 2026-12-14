@@ -81,7 +81,7 @@ export default function NetworkMap(props: Props) {
   const container = useRef<HTMLDivElement>(null)
   const map = useRef<maplibregl.Map | null>(null)
   const [ready, setReady] = useState(false)
-  const [base, setBase] = useState<'mappa' | 'google' | 'ortofoto'>('mappa')
+  const [base, setBase] = useState<'mappa' | 'google' | 'google_ibrido' | 'ortofoto'>('mappa')
   const [googleEnabled, setGoogleEnabled] = useState(false)
   const [googleCopyright, setGoogleCopyright] = useState('')
   const [draftCount, setDraftCount] = useState(0)
@@ -517,14 +517,17 @@ export default function NetworkMap(props: Props) {
   useEffect(() => {
     if (!ready || !googleEnabled) return
     const m = map.current!
-    if (m.getSource('google')) return
-    m.addSource('google', {
-      type: 'raster',
-      tiles: [`${window.location.origin}/api/maps/google/{z}/{x}/{y}`],
-      tileSize: 256,
-      maxzoom: 22,
-    })
-    m.addLayer({ id: 'google', type: 'raster', source: 'google', layout: { visibility: 'none' } }, 'area-fill')
+    // Due sfondi Google: satellite semplice e ibrido (satellite con strade e nomi).
+    for (const [id, style] of [['google', 'satellite'], ['google_ibrido', 'ibrido']] as const) {
+      if (m.getSource(id)) continue
+      m.addSource(id, {
+        type: 'raster',
+        tiles: [`${window.location.origin}/api/maps/google/${style}/{z}/{x}/{y}`],
+        tileSize: 256,
+        maxzoom: 22,
+      })
+      m.addLayer({ id, type: 'raster', source: id, layout: { visibility: 'none' } }, 'area-fill')
+    }
   }, [ready, googleEnabled])
 
   useEffect(() => {
@@ -533,8 +536,10 @@ export default function NetworkMap(props: Props) {
     // OpenStreetMap si nasconde sotto gli altri sfondi: niente tessere inutili né attribuzioni sbagliate.
     m.setLayoutProperty('osm', 'visibility', base === 'mappa' ? 'visible' : 'none')
     if (m.getLayer('ortho')) m.setLayoutProperty('ortho', 'visibility', base === 'ortofoto' ? 'visible' : 'none')
-    if (m.getLayer('google')) m.setLayoutProperty('google', 'visibility', base === 'google' ? 'visible' : 'none')
-    if (base !== 'google') return
+    for (const id of ['google', 'google_ibrido'])
+      if (m.getLayer(id)) m.setLayoutProperty(id, 'visibility', base === id ? 'visible' : 'none')
+    if (base !== 'google' && base !== 'google_ibrido') return
+    const style = base === 'google_ibrido' ? 'ibrido' : 'satellite'
     // Attribuzione di Google per l'area visibile, aggiornata a ogni spostamento.
     let timer: number | undefined
     const update = () => {
@@ -542,7 +547,7 @@ export default function NetworkMap(props: Props) {
       timer = window.setTimeout(() => {
         const b = m.getBounds()
         api
-          .googleAttribution(Math.round(m.getZoom()), b.getNorth(), b.getSouth(), b.getEast(), b.getWest())
+          .googleAttribution(style, Math.round(m.getZoom()), b.getNorth(), b.getSouth(), b.getEast(), b.getWest())
           .then((a) => setGoogleCopyright(a.copyright), () => undefined)
       }, 300)
     }
@@ -586,6 +591,11 @@ export default function NetworkMap(props: Props) {
               Satellite Google
             </button>
           )}
+          {googleEnabled && (
+            <button className={base === 'google_ibrido' ? '' : 'secondary'} onClick={() => setBase('google_ibrido')}>
+              Ibrido Google
+            </button>
+          )}
           {ORTHO_TILES && (
             <button className={base === 'ortofoto' ? '' : 'secondary'} onClick={() => setBase('ortofoto')}>
               Ortofoto
@@ -593,7 +603,7 @@ export default function NetworkMap(props: Props) {
           )}
         </div>
       )}
-      {base === 'google' && (
+      {(base === 'google' || base === 'google_ibrido') && (
         <div className="google-attribution">
           <span className="google-logo" aria-label="Google Maps">
             Google Maps

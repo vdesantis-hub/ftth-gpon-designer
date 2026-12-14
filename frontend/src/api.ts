@@ -206,13 +206,14 @@ export const api = {
   documentation: (projectId: number, body: DocRequest) =>
     download(`/api/projects/${projectId}/documentazione`, `documentazione.${body.formato}`, body),
   mapOptions: () => request<{ google: boolean }>('/maps/options'),
-  googleAttribution: (zoom: number, north: number, south: number, east: number, west: number) =>
-    request<{ copyright: string }>(`/maps/google/attribution?${new URLSearchParams({ zoom: String(zoom), north: String(north), south: String(south), east: String(east), west: String(west) })}`),
+  googleAttribution: (style: GoogleStyle, zoom: number, north: number, south: number, east: number, west: number) =>
+    request<{ copyright: string }>(`/maps/google/attribution?${new URLSearchParams({ style, zoom: String(zoom), north: String(north), south: String(south), east: String(east), west: String(west) })}`),
   exportOptions: (projectId: number) => request<{ backgrounds: PdfBackground[] }>(`/projects/${projectId}/export-options`),
 }
 
 export type ExportFormat = 'pdf' | 'dxf' | 'gpkg' | 'shp' | 'kml' | 'geojson'
-export type PdfBackground = 'mappa' | 'google' | 'ortofoto' | 'nessuno'
+export type PdfBackground = 'mappa' | 'google' | 'google_ibrido' | 'ortofoto' | 'nessuno'
+export type GoogleStyle = 'satellite' | 'ibrido'
 
 async function download(path: string, fallbackName: string, body?: unknown) {
   const headers: Record<string, string> = { Authorization: `Bearer ${tokenStore.get() ?? ''}` }

@@ -1,4 +1,6 @@
-"""Sfondi cartografici serviti dall'app: satellite di Google."""
+"""Sfondi cartografici serviti dall'app: satellite e ibrido di Google."""
+
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import Response
@@ -23,12 +25,12 @@ def map_options(_: User = Depends(get_current_user)) -> dict:
     return {"google": bool(get_settings().google_maps_api_key)}
 
 
-@router.get("/google/{z}/{x}/{y}")
-def google_tile(z: int, x: int, y: int, _: User = Depends(get_current_user)) -> Response:
+@router.get("/google/{style}/{z}/{x}/{y}")
+def google_tile(style: Literal["satellite", "ibrido"], z: int, x: int, y: int, _: User = Depends(get_current_user)) -> Response:
     if not (0 <= z <= 22 and 0 <= x < 2**z and 0 <= y < 2**z):
         raise HTTPException(404, "Tessera inesistente")
     try:
-        content, headers = google_tiles.tile(_key(), z, x, y)
+        content, headers = google_tiles.tile(_key(), z, x, y, style)
     except google_tiles.GoogleTilesError as exc:
         google_tiles.reset_session()
         raise HTTPException(502, str(exc)) from exc
@@ -44,6 +46,7 @@ def google_attribution(
     south: float = Query(ge=-90, le=90),
     east: float = Query(ge=-180, le=180),
     west: float = Query(ge=-180, le=180),
+    style: Literal["satellite", "ibrido"] = "satellite",
     _: User = Depends(get_current_user),
 ) -> dict:
-    return {"copyright": google_tiles.copyright_text(_key(), zoom, north, south, east, west)}
+    return {"copyright": google_tiles.copyright_text(_key(), zoom, north, south, east, west, style)}

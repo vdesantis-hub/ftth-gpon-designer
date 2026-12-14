@@ -294,5 +294,5 @@ class DocRequest(BaseModel):
     area: AreaPolygon | None = None
     header: DocHeader = DocHeader()
     sections: list[DocSection] = ["tavola", "distinta", "edifici", "giunzioni", "controlli"]
-    sfondo: Literal["mappa", "google", "ortofoto", "nessuno"] = "mappa"
+    sfondo: Literal["mappa", "google", "google_ibrido", "ortofoto", "nessuno"] = "mappa"
     formato: Literal["pdf", "zip"] = "pdf"
