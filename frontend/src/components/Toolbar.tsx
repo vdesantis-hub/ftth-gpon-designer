@@ -9,6 +9,7 @@ interface Props {
   onRoadsChange?: (roads: RoadOptions) => void
 }
 
+
 const same = (a: Tool, b: Tool) => JSON.stringify(a) === JSON.stringify(b)
 
 export default function Toolbar({ tool, onChange, roads, onRoadsChange }: Props) {
@@ -28,6 +29,7 @@ export default function Toolbar({ tool, onChange, roads, onRoadsChange }: Props)
       <div className="tool-grid">
         {button({ type: 'select' }, 'Seleziona')}
         {button({ type: 'measure' }, '📏 Misura distanza')}
+        {button({ type: 'area', purpose: 'delete' }, "🗑 Cancella in un'area")}
       </div>
       <h3>Nodi</h3>
       <div className="tool-grid">{NODE_KINDS.map((k) => button({ type: 'node', kind: k }, NODE_LABELS[k], NODE_COLORS[k]))}</div>

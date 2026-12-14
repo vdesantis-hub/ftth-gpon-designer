@@ -406,3 +406,16 @@ class ReferenceLayerUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=255)
     color: str | None = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")
     visible: bool | None = None
+
+
+# --- cancellazione in un'area ---------------------------------------------------
+
+AreaDeleteType = Literal["nodi", "tratte", "cavi", "edifici"]
+
+
+class AreaDeleteIn(BaseModel):
+    """Cancella ciò che sta tutto dentro l'area. confirm=false restituisce solo il riepilogo."""
+
+    area: AreaPolygon
+    types: list[AreaDeleteType] = Field(min_length=1)
+    confirm: bool = False

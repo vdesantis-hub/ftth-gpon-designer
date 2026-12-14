@@ -7,7 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.config import get_settings
 from app.db import SessionLocal
 from app.models import AuditEntry
-from app.routers import auth, buildings, design, export, fiber, maps, network, projects, splices, wfs
+from app.routers import area_delete, auth, buildings, design, export, fiber, maps, network, projects, splices, wfs
 from app.security import client_ip
 
 settings = get_settings()
@@ -63,6 +63,7 @@ app.include_router(export.router)
 app.include_router(splices.router)
 app.include_router(maps.router)
 app.include_router(wfs.router)
+app.include_router(area_delete.router)
 
 
 @app.get("/api/health")

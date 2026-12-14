@@ -161,6 +161,15 @@ ortofoto imposta `VITE_ORTHO_TILES` con un servizio di cui hai i diritti d'uso.
   divide in tratte più corte con la stessa posa, profondità, tubi e note. I cavi che la percorrevano passano dalle nuove
   tratte. La lunghezza della tratta è nel titolo della scheda (es. "Tratta · 367 m").
 
+### Cancella in un'area
+
+**🗑 Cancella in un'area** (in cima agli strumenti, solo per chi può disegnare): clic per i vertici, doppio clic o
+Invio per chiudere l'area. Si apre un riepilogo: scegli cosa cancellare (nodi, tratte, cavi, edifici) e vedi quanti
+elementi e quali codici verranno cancellati. Contano solo gli elementi interamente dentro l'area. Cancellando nodi o
+tratte si cancellano anche i cavi che vi partono, arrivano o passano, anche se escono dall'area (il riepilogo li
+elenca a parte), e si scollegano i percorsi ottici che li usano. Niente viene cancellato finché non premi
+**Cancella definitivamente**, e l'operazione non si può annullare.
+
 ### Tratte lungo le strade
 
 Sotto i tipi di tratta c'è **Segui le strade**: si cliccano solo i punti principali (inizio, eventuali svolte, fine) e

@@ -6,6 +6,7 @@ import { ChecksPanel, ExportSection, RulesDialog } from '../components/DesignPan
 import { AssignBuildings, BuildingPanel, CablePanel, SplittersSection } from '../components/FiberPanels'
 import Header from '../components/Header'
 import { useAuth } from '../auth'
+import AreaDeleteDialog from '../components/AreaDeleteDialog'
 import DocDialog from '../components/DocDialog'
 import ImportDialog from '../components/ImportDialog'
 import SpliceDialog from '../components/SpliceDialog'
@@ -38,6 +39,7 @@ export default function ProjectMapPage() {
   const [focus, setFocus] = useState<{ coordinates: Coordinate; key: number } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [docArea, setDocArea] = useState<Coordinate[] | null>(null)
+  const [deleteArea, setDeleteArea] = useState<Coordinate[] | null>(null)
   const [docOpen, setDocOpen] = useState(false)
   const [spliceNode, setSpliceNode] = useState<number | null>(null)
   const [toast, setToast] = useState<{ kind: 'ok' | 'error'; text: string; id: number } | null>(null)
@@ -282,6 +284,30 @@ export default function ProjectMapPage() {
         </button>
         {project && <strong className="project-name">{project.name}</strong>}
       </Header>
+      {deleteArea && (
+        <AreaDeleteDialog
+          projectId={projectId}
+          area={deleteArea}
+          onRedraw={() => {
+            setDeleteArea(null)
+            chooseTool({ type: 'area', purpose: 'delete' })
+          }}
+          onClose={() => setDeleteArea(null)}
+          onDeleted={(s) => {
+            setDeleteArea(null)
+            setSelection(null)
+            reloadNetwork()
+            if (s.edifici) setBuildingsKey((k) => k + 1)
+            const parts = [
+              s.nodi && `${s.nodi} nodi`,
+              s.tratte && `${s.tratte} tratte`,
+              s.cavi + s.cavi_collegati && `${s.cavi + s.cavi_collegati} cavi`,
+              s.edifici && `${s.edifici} edifici`,
+            ].filter(Boolean)
+            setToast({ kind: 'ok', text: `Cancellati: ${parts.join(', ')}.`, id: Date.now() })
+          }}
+        />
+      )}
       {docOpen && project && (
         <DocDialog
           projectId={projectId}
@@ -518,14 +544,18 @@ export default function ProjectMapPage() {
           bbox={project?.bbox ?? null}
           tool={tool}
           selection={selection}
-          area={docArea}
+          area={docArea ?? deleteArea}
           referenceLayers={referenceLayers}
           onViewChange={(bbox) => {
             view.current = bbox
           }}
           onAreaDrawn={(coords) => {
-            setDocArea(coords)
             setTool({ type: 'select' })
+            if (tool.type === 'area' && tool.purpose === 'delete') {
+              setDeleteArea(coords)
+              return
+            }
+            setDocArea(coords)
             setDocOpen(true)
           }}
           {...handlers}

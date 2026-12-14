@@ -165,7 +165,7 @@ export type Tool =
   | { type: 'node'; kind: NodeKind }
   | { type: 'route'; laying: LayingType }
   | { type: 'cable'; fiberCount: number }
-  | { type: 'area' }
+  | { type: 'area'; purpose?: 'delete' }
   | { type: 'measure' }
 
 export type Selection =

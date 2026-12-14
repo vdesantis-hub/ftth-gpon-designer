@@ -1158,3 +1158,26 @@ fieldset.plain {
 .split-every button {
   margin-left: auto;
 }
+
+/* Cancella in un'area */
+button.danger {
+  background: #b42318;
+  border-color: #b42318;
+  color: #fff;
+}
+button.danger:disabled {
+  opacity: 0.5;
+}
+.area-delete-dialog {
+  max-width: 520px;
+}
+.area-delete-types label.check {
+  margin-bottom: 6px;
+}
+.area-delete-summary ul {
+  margin: 4px 0 10px;
+  padding-left: 20px;
+}
+.area-delete-summary li {
+  margin-bottom: 4px;
+}

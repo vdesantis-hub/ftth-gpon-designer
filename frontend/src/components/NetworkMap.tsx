@@ -874,7 +874,9 @@ export default function NetworkMap(props: Props) {
   if (tool.type === 'area')
     hint =
       draftCount < 3
-        ? "Documentazione: clic per i vertici dell'area da stampare (almeno 3). Esc annulla."
+        ? tool.purpose === 'delete'
+          ? "Cancella: clic per i vertici dell'area da svuotare (almeno 3). Prima di cancellare vedrai il riepilogo. Esc annulla."
+          : "Documentazione: clic per i vertici dell'area da stampare (almeno 3). Esc annulla."
         : "Clic per altri vertici, doppio clic o Invio per chiudere l'area, Backspace annulla un vertice."
   if (tool.type === 'measure') {
     const fmt = (m: number) => (m >= 1000 ? `${(m / 1000).toLocaleString('it-IT', { maximumFractionDigits: 3 })} km` : `${m.toLocaleString('it-IT', { maximumFractionDigits: 1 })} m`)

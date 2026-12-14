@@ -207,6 +207,11 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ road_offset_m: roads.side === 'centro' ? 0 : roads.side === 'destra' ? roads.distance : -roads.distance }),
     }),
+  areaDelete: (projectId: number, area: Coordinate[], types: AreaDeleteType[], confirm: boolean) =>
+    request<AreaDeleteSummary>(`/projects/${projectId}/area-delete`, {
+      method: 'POST',
+      body: JSON.stringify({ area: { type: 'Polygon', coordinates: [[...area, area[0]]] }, types, confirm }),
+    }),
   deleteRoute: (projectId: number, routeId: number) =>
     request<void>(`/projects/${projectId}/routes/${routeId}`, { method: 'DELETE' }),
 
@@ -489,3 +494,18 @@ export interface ReferenceLayer {
 export type WfsDownloadResult =
   | { target: 'riferimento'; layer: ReferenceLayer; warning: string | null }
   | { target: 'edifici'; result: ImportResult }
+
+export type AreaDeleteType = 'nodi' | 'tratte' | 'cavi' | 'edifici'
+
+export interface AreaDeleteSummary {
+  nodi: number
+  tratte: number
+  cavi: number
+  cavi_collegati: number
+  edifici: number
+  percorsi_ottici: number
+  codici_nodi: string[]
+  codici_cavi: string[]
+  codici_cavi_collegati: string[]
+  confirmed: boolean
+}
