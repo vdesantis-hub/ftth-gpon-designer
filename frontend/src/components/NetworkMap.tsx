@@ -3,7 +3,7 @@ import type { GeoJSONSource, MapLayerMouseEvent, MapMouseEvent, StyleSpecificati
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 import type { FeatureCollection, LineString, Point } from 'geojson'
 import { useEffect, useRef, useState } from 'react'
-import { api, tokenStore } from '../api'
+import { api, tokenStore, type ReferenceLayer } from '../api'
 import {
   BUDGET_COLORS,
   cableName,
@@ -75,6 +75,31 @@ interface Props {
   onAreaDrawn?: (coordinates: Coordinate[]) => void
   /** Area da evidenziare sulla mappa. */
   area?: Coordinate[] | null
+  /** Strati di riferimento scaricati da WFS. */
+  referenceLayers?: ReferenceLayer[]
+  /** Riquadro visibile (ovest, sud, est, nord), a ogni spostamento della mappa. */
+  onViewChange?: (bbox: [number, number, number, number]) => void
+}
+
+/** Attributi dell'elemento di uno strato WFS sotto il clic, in un fumetto. */
+function showReferencePopup(m: maplibregl.Map, e: MapMouseEvent) {
+  const ids = m.getStyle().layers.filter((l) => l.id.startsWith('ref-') && m.getLayoutProperty(l.id, 'visibility') !== 'none').map((l) => l.id)
+  if (!ids.length) return
+  const box: [maplibregl.PointLike, maplibregl.PointLike] = [
+    [e.point.x - 4, e.point.y - 4],
+    [e.point.x + 4, e.point.y + 4],
+  ]
+  const hit = m.queryRenderedFeatures(box, { layers: ids })[0]
+  if (!hit) return
+  const table = document.createElement('table')
+  table.className = 'ref-popup'
+  for (const [key, value] of Object.entries(hit.properties ?? {})) {
+    if (value === null || value === '' || value === undefined) continue
+    const row = table.insertRow()
+    row.insertCell().textContent = key
+    row.insertCell().textContent = typeof value === 'object' ? JSON.stringify(value) : String(value)
+  }
+  new maplibregl.Popup({ maxWidth: '360px' }).setLngLat(e.lngLat).setDOMContent(table).addTo(m)
 }
 
 export default function NetworkMap(props: Props) {
@@ -172,7 +197,14 @@ export default function NetworkMap(props: Props) {
 
     let dragging: { id: number; moved: boolean } | null = null
 
+    const reportView = () => {
+      const b = m.getBounds()
+      live.current.props.onViewChange?.([b.getWest(), b.getSouth(), b.getEast(), b.getNorth()])
+    }
+    m.on('moveend', reportView)
+
     m.on('load', () => {
+      reportView()
       m.addSource('footprints', { type: 'geojson', data: EMPTY })
       m.addSource('buildings', { type: 'geojson', data: EMPTY })
       m.addSource('routes', { type: 'geojson', data: EMPTY, promoteId: 'id' })
@@ -328,7 +360,11 @@ export default function NetworkMap(props: Props) {
       }
       const hit = m.queryRenderedFeatures(box, { layers: ['nodes', 'cables', 'routes', 'buildings'] })[0]
       const select = live.current.props.onSelect
-      if (!hit) return select(null)
+      if (!hit) {
+        select(null)
+        showReferencePopup(m, e)
+        return
+      }
       const id = Number(hit.properties.id)
       if (hit.layer.id === 'nodes') return select({ type: 'node', id })
       if (hit.layer.id === 'cables') return select({ type: 'cable', id })
@@ -515,6 +551,39 @@ export default function NetworkMap(props: Props) {
       cancelled = true
     }
   }, [])
+
+  // Strati di riferimento WFS: una sorgente per strato, sotto la rete.
+  const referenceLayers = props.referenceLayers
+  useEffect(() => {
+    if (!ready) return
+    const m = map.current!
+    const wanted = new Set((referenceLayers ?? []).map((l) => `ref-${l.id}`))
+    for (const id of Object.keys(m.getStyle().sources)) {
+      if (!id.startsWith('ref-') || wanted.has(id)) continue
+      for (const suffix of ['-fill', '-line', '-point']) if (m.getLayer(id + suffix)) m.removeLayer(id + suffix)
+      m.removeSource(id)
+    }
+    for (const layer of referenceLayers ?? []) {
+      const id = `ref-${layer.id}`
+      if (!m.getSource(id)) {
+        m.addSource(id, { type: 'geojson', data: layer.data ?? EMPTY })
+        const polygons = ['match', ['geometry-type'], ['Polygon', 'MultiPolygon'], true, false] as maplibregl.FilterSpecification
+        const lines = ['match', ['geometry-type'], ['LineString', 'MultiLineString', 'Polygon', 'MultiPolygon'], true, false] as maplibregl.FilterSpecification
+        const points = ['match', ['geometry-type'], ['Point', 'MultiPoint'], true, false] as maplibregl.FilterSpecification
+        m.addLayer({ id: `${id}-fill`, type: 'fill', source: id, filter: polygons, paint: { 'fill-opacity': 0.15 } }, 'footprints-fill')
+        m.addLayer({ id: `${id}-line`, type: 'line', source: id, filter: lines, paint: { 'line-width': 1.5 } }, 'footprints-fill')
+        m.addLayer(
+          { id: `${id}-point`, type: 'circle', source: id, filter: points, paint: { 'circle-radius': 4, 'circle-stroke-color': '#fff', 'circle-stroke-width': 1 } },
+          'footprints-fill',
+        )
+      }
+      const visibility = layer.visible ? 'visible' : 'none'
+      m.setPaintProperty(`${id}-fill`, 'fill-color', layer.color)
+      m.setPaintProperty(`${id}-line`, 'line-color', layer.color)
+      m.setPaintProperty(`${id}-point`, 'circle-color', layer.color)
+      for (const suffix of ['-fill', '-line', '-point']) m.setLayoutProperty(id + suffix, 'visibility', visibility)
+    }
+  }, [ready, referenceLayers])
 
   useEffect(() => {
     if (!ready || !googleEnabled) return

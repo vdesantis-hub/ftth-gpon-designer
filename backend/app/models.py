@@ -225,3 +225,20 @@ class Splice(Base):
     fiber_b: Mapped[int]
     kind: Mapped[str] = mapped_column(String(16), default="manuale")
     notes: Mapped[str | None] = mapped_column(String(500))
+
+
+class ReferenceLayer(Base):
+    """Strato di sola consultazione scaricato da un servizio WFS (GeoJSON in EPSG:4326)."""
+
+    __tablename__ = "reference_layers"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(255))
+    source: Mapped[str] = mapped_column(String(255))
+    typename: Mapped[str] = mapped_column(String(255))
+    color: Mapped[str] = mapped_column(String(16), default="#e8590c")
+    visible: Mapped[bool] = mapped_column(default=True)
+    feature_count: Mapped[int] = mapped_column(default=0)
+    data: Mapped[dict] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())

@@ -208,6 +208,15 @@ export const api = {
   mapOptions: () => request<{ google: boolean }>('/maps/options'),
   googleAttribution: (style: GoogleStyle, zoom: number, north: number, south: number, east: number, west: number) =>
     request<{ copyright: string }>(`/maps/google/attribution?${new URLSearchParams({ style, zoom: String(zoom), north: String(north), south: String(south), east: String(east), west: String(west) })}`),
+  wfsServers: () => request<WfsServer[]>('/wfs/servers'),
+  wfsLayers: (serverId: number) => request<WfsLayer[]>(`/wfs/servers/${serverId}/layers`),
+  wfsDownload: (projectId: number, body: WfsDownload) =>
+    request<WfsDownloadResult>(`/projects/${projectId}/wfs-download`, { method: 'POST', body: JSON.stringify(body) }),
+  referenceLayers: (projectId: number) => request<ReferenceLayer[]>(`/projects/${projectId}/reference-layers`),
+  updateReferenceLayer: (projectId: number, id: number, changes: { name?: string; color?: string; visible?: boolean }) =>
+    request<ReferenceLayer>(`/projects/${projectId}/reference-layers/${id}`, { method: 'PATCH', body: JSON.stringify(changes) }),
+  deleteReferenceLayer: (projectId: number, id: number) =>
+    request<void>(`/projects/${projectId}/reference-layers/${id}`, { method: 'DELETE' }),
   exportOptions: (projectId: number) => request<{ backgrounds: PdfBackground[] }>(`/projects/${projectId}/export-options`),
 }
 
@@ -307,3 +316,41 @@ export interface DocRequest {
   sfondo: PdfBackground
   formato: 'pdf' | 'zip'
 }
+
+export interface WfsServer {
+  id: number
+  name: string
+  url: string
+}
+
+export interface WfsLayer {
+  name: string
+  title: string
+  crs: string | null
+}
+
+export interface WfsDownload {
+  server_id: number
+  typename: string
+  title?: string
+  /** ovest, sud, est, nord in WGS84 */
+  bbox: [number, number, number, number]
+  target: 'riferimento' | 'edifici'
+  default_units?: number
+  replace?: boolean
+}
+
+export interface ReferenceLayer {
+  id: number
+  name: string
+  source: string
+  typename: string
+  color: string
+  visible: boolean
+  feature_count: number
+  data?: import('geojson').FeatureCollection
+}
+
+export type WfsDownloadResult =
+  | { target: 'riferimento'; layer: ReferenceLayer; warning: string | null }
+  | { target: 'edifici'; result: ImportResult }

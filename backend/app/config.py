@@ -20,6 +20,10 @@ class Settings(BaseSettings):
     # Satellite di Google (Map Tiles API): chiave con la API abilitata; vuota = non disponibile.
     google_maps_api_key: str = ""
     tile_timeout_s: float = 8
+    # Servizi WFS da cui scaricare strati: "Nome|url; Nome|url". Solo questi sono raggiungibili.
+    wfs_servers: str = "Geoportale Roma Capitale|https://geoportale.comune.roma.it/geoserver/ows"
+    wfs_max_features: int = 5000
+    wfs_timeout_s: float = 60
 
 
 @lru_cache

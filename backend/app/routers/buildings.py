@@ -11,7 +11,7 @@ from app.models import SRID, Building, User
 from app.routers.projects import get_project_or_404
 from app.schemas import FeatureCollection, ImportResult
 from app.security import get_current_user
-from app.services.building_import import ImportErrorMsg, parse_upload
+from app.services.building_import import ImportErrorMsg, ParseResult, parse_upload
 
 router = APIRouter(prefix="/api/projects/{project_id}/buildings", tags=["buildings"])
 
@@ -89,6 +89,11 @@ async def import_buildings(
     except ImportErrorMsg as exc:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
 
+    return save_buildings(db, project_id, result, replace)
+
+
+def save_buildings(db: Session, project_id: int, result: ParseResult, replace: bool) -> ImportResult:
+    """Salva gli edifici letti da un file o da un servizio WFS."""
     if replace:
         db.execute(delete(Building).where(Building.project_id == project_id))
     db.add_all(

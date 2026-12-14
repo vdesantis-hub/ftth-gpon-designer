@@ -720,3 +720,50 @@ table.splices td.actions {
   color: #5f6368;
   line-height: 18px;
 }
+
+/* Strati WFS */
+.wfs-layers {
+  width: 100%;
+  font-size: 0.9rem;
+}
+.wfs-target {
+  border: none;
+  padding: 0;
+  margin: 0.5rem 0;
+}
+.ref-layers ul {
+  list-style: none;
+  padding: 0;
+  margin: 0.25rem 0;
+}
+.ref-layers li {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.15rem 0;
+}
+.ref-layers input[type='color'] {
+  width: 1.6rem;
+  height: 1.4rem;
+  padding: 0;
+  border: none;
+  background: none;
+}
+.ref-layers .ref-name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.9rem;
+}
+.ref-popup {
+  font-size: 0.8rem;
+  border-collapse: collapse;
+}
+.ref-popup td {
+  padding: 1px 6px 1px 0;
+  vertical-align: top;
+}
+.ref-popup td:first-child {
+  color: #6c757d;
+}

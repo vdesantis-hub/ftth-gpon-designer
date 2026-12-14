@@ -21,6 +21,7 @@ services:
       SECRET_KEY: ${SECRET_KEY:?Imposta SECRET_KEY nel file .env}
       BASEMAP_TILES: ${BASEMAP_TILES:-}
       GOOGLE_MAPS_API_KEY: ${GOOGLE_MAPS_API_KEY:-}
+      WFS_SERVERS: ${WFS_SERVERS:-Geoportale Roma Capitale|https://geoportale.comune.roma.it/geoserver/ows}
       ORTHO_TILES_URL: ${VITE_ORTHO_TILES:-}
       ORTHO_ATTRIBUTION: ${VITE_ORTHO_ATTRIBUTION:-}
       TILE_CACHE_DIR: /cache/tessere

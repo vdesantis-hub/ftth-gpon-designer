@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import type { Feature, LineString } from 'geojson'
-import { api, type FeatureCollection, type ImportResult, type Project } from '../api'
+import { api, type FeatureCollection, type ImportResult, type Project, type ReferenceLayer } from '../api'
 import { ChecksPanel, ExportSection, RulesDialog } from '../components/DesignPanels'
 import { AssignBuildings, BuildingPanel, CablePanel, SplittersSection } from '../components/FiberPanels'
 import Header from '../components/Header'
@@ -9,6 +9,7 @@ import DocDialog from '../components/DocDialog'
 import ImportDialog from '../components/ImportDialog'
 import SpliceDialog from '../components/SpliceDialog'
 import NetworkMap from '../components/NetworkMap'
+import WfsDialog, { ReferenceLayersPanel } from '../components/WfsDialog'
 import { NodePanel, RoutePanel } from '../components/SelectionPanel'
 import SummaryPanel from '../components/SummaryPanel'
 import Toolbar from '../components/Toolbar'
@@ -48,6 +49,31 @@ export default function ProjectMapPage() {
   const [selection, setSelection] = useState<Selection>(null)
   const [buildingsKey, setBuildingsKey] = useState(0)
   const [networkKey, setNetworkKey] = useState(0)
+  const [wfsOpen, setWfsOpen] = useState(false)
+  const [referenceLayers, setReferenceLayers] = useState<ReferenceLayer[]>([])
+  const [referenceKey, setReferenceKey] = useState(0)
+  const view = useRef<[number, number, number, number] | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    api.referenceLayers(projectId).then(
+      (l) => !cancelled && setReferenceLayers(l),
+      () => undefined,
+    )
+    return () => {
+      cancelled = true
+    }
+  }, [projectId, referenceKey])
+
+  async function changeReferenceLayer(layer: ReferenceLayer, changes: { visible?: boolean; color?: string }) {
+    setReferenceLayers((all) => all.map((l) => (l.id === layer.id ? { ...l, ...changes } : l)))
+    try {
+      await api.updateReferenceLayer(projectId, layer.id, changes)
+    } catch (err) {
+      setToast({ kind: 'error', text: err instanceof Error ? err.message : 'Errore', id: Date.now() })
+      setReferenceKey((k) => k + 1)
+    }
+  }
 
   useEffect(() => {
     let cancelled = false
@@ -265,6 +291,9 @@ export default function ProjectMapPage() {
               <button className="secondary" onClick={() => setImportOpen(true)}>
                 Importa civici o edifici
               </button>
+              <button className="secondary" onClick={() => setWfsOpen(true)}>
+                Scarica da WFS (geoportale)
+              </button>
               {lastImport && (
                 <div className="notice">
                   <p>
@@ -278,6 +307,17 @@ export default function ProjectMapPage() {
                   ))}
                 </div>
               )}
+
+              <ReferenceLayersPanel
+                layers={referenceLayers}
+                onChange={changeReferenceLayer}
+                onDelete={(layer) =>
+                  act(async () => {
+                    await api.deleteReferenceLayer(projectId, layer.id)
+                    setReferenceLayers((all) => all.filter((l) => l.id !== layer.id))
+                  }, `Strato ${layer.name} eliminato`)
+                }
+              />
 
               <Toolbar tool={tool} onChange={chooseTool} />
 
@@ -399,6 +439,10 @@ export default function ProjectMapPage() {
           tool={tool}
           selection={selection}
           area={docArea}
+          referenceLayers={referenceLayers}
+          onViewChange={(bbox) => {
+            view.current = bbox
+          }}
           onAreaDrawn={(coords) => {
             setDocArea(coords)
             setTool({ type: 'select' })
@@ -414,6 +458,23 @@ export default function ProjectMapPage() {
           onSaved={() => {
             setRulesOpen(false)
             setRulesKey((k) => k + 1)
+          }}
+        />
+      )}
+      {wfsOpen && project && (
+        <WfsDialog
+          projectId={project.id}
+          getView={() => view.current}
+          onClose={() => setWfsOpen(false)}
+          onLayer={(layer, warning) => {
+            setWfsOpen(false)
+            setReferenceKey((k) => k + 1)
+            setToast({ kind: 'ok', text: warning ?? `Scaricato lo strato ${layer.name}: ${layer.feature_count} elementi`, id: Date.now() })
+          }}
+          onBuildings={(result) => {
+            setWfsOpen(false)
+            setLastImport(result)
+            setBuildingsKey((k) => k + 1)
           }}
         />
       )}

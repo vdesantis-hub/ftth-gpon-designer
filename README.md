@@ -82,6 +82,19 @@ inoltra a Google senza salvarle (come chiedono le regole d'uso); logo e copyrigh
    esce su internet con un IP fisso, limita la chiave a quell'indirizzo IP.
 4. Nel file `.env` del server scrivi `GOOGLE_MAPS_API_KEY=la-tua-chiave` e riavvia con `docker compose up -d`.
 
+### Strati WFS (geoportale di Roma Capitale)
+
+Il pulsante **Scarica da WFS (geoportale)** elenca gli strati del servizio WFS del
+[geoportale di Roma Capitale](https://geoportale.comune.roma.it/servizi/) e scarica gli elementi nell'area visibile
+della mappa (al massimo 5.000 per volta, area fino a circa 20 × 20 km). Lo strato può diventare:
+
+- uno **strato di riferimento** sulla mappa, con colore, visibilità ed eliminazione nel pannello "Strati WFS"; clic
+  su un elemento per vederne gli attributi;
+- **edifici e civici** del progetto, come un import da file (riconosce indirizzo, civico e unità immobiliari).
+
+Altri servizi WFS si aggiungono nel `.env` con `WFS_SERVERS` (`Nome|url` separati da `;`): il server scarica solo da
+questi indirizzi.
+
 ### OpenStreetMap e ortofoto
 
 La mappa di base usa le tile standard di OpenStreetMap, adatte a un uso leggero. Per un uso intenso o per le

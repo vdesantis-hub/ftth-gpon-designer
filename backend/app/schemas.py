@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
 
 NodeKind = Literal["pop", "armadio", "muffola", "pte", "pozzetto", "palo", "ont"]
 LayingType = Literal["scavo", "minitrincea", "aereo", "esistente"]
@@ -296,3 +296,29 @@ class DocRequest(BaseModel):
     sections: list[DocSection] = ["tavola", "distinta", "edifici", "giunzioni", "controlli"]
     sfondo: Literal["mappa", "google", "google_ibrido", "ortofoto", "nessuno"] = "mappa"
     formato: Literal["pdf", "zip"] = "pdf"
+
+
+class WfsDownload(BaseModel):
+    server_id: int
+    typename: str = Field(min_length=1, max_length=255)
+    title: str | None = Field(default=None, max_length=255)
+    # Riquadro in WGS84: ovest, sud, est, nord.
+    bbox: tuple[float, float, float, float]
+    target: Literal["riferimento", "edifici"] = "riferimento"
+    default_units: int = Field(default=1, ge=0)
+    replace: bool = False
+
+    @model_validator(mode="after")
+    def _check_bbox(self):
+        w, s, e, n = self.bbox
+        if not (-180 <= w < e <= 180 and -90 <= s < n <= 90):
+            raise ValueError("Riquadro non valido")
+        if (e - w) * (n - s) > 0.05:
+            raise ValueError("Area troppo grande: avvicina la mappa (al massimo circa 20 × 20 km).")
+        return self
+
+
+class ReferenceLayerUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=255)
+    color: str | None = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")
+    visible: bool | None = None
