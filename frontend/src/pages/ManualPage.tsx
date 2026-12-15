@@ -82,7 +82,7 @@ const SECTIONS: Section[] = [
     body: (
       <ul>
         <li>
-          In alto a sinistra scegli lo sfondo: <b>Mappa</b> (OpenStreetMap), <b>Satellite Google</b>, <b>Ibrido Google</b> o{' '}
+          In alto a sinistra scegli lo sfondo: <b>Mappa</b> (OpenStreetMap), <b>Satellite</b> e <b>Ibrido</b> (Esri), <b>Satellite Google</b>, <b>Ibrido Google</b> o{' '}
           <b>Ortofoto</b>, se configurati.
         </li>
         <li>

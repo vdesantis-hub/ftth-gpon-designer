@@ -352,7 +352,7 @@ export const api = {
     request<{ results: PlaceResult[]; warning: string | null }>(
       `/maps/search?${new URLSearchParams({ q, bbox: bbox.map((v) => v.toFixed(5)).join(','), ...(projectId ? { project_id: String(projectId) } : {}) })}`,
     ),
-  mapOptions: () => request<{ google: boolean; roads?: boolean }>('/maps/options'),
+  mapOptions: () => request<{ google: boolean; esri?: boolean; roads?: boolean }>('/maps/options'),
   googleAttribution: (style: GoogleStyle, zoom: number, north: number, south: number, east: number, west: number) =>
     request<{ copyright: string }>(`/maps/google/attribution?${new URLSearchParams({ style, zoom: String(zoom), north: String(north), south: String(south), east: String(east), west: String(west) })}`),
   wfsServers: () => request<WfsServer[]>('/wfs/servers'),
@@ -368,7 +368,7 @@ export const api = {
 }
 
 export type ExportFormat = 'pdf' | 'dxf' | 'gpkg' | 'shp' | 'kml' | 'geojson'
-export type PdfBackground = 'mappa' | 'google' | 'google_ibrido' | 'ortofoto' | 'nessuno'
+export type PdfBackground = 'mappa' | 'google' | 'google_ibrido' | 'esri' | 'esri_ibrido' | 'ortofoto' | 'nessuno'
 export type GoogleStyle = 'satellite' | 'ibrido'
 
 async function download(path: string, fallbackName: string, body?: unknown) {

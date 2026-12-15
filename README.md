@@ -100,7 +100,28 @@ nella finestra di import:
 
 ## Cartografia
 
+### Satellite di Esri (consigliato)
+
+Con una chiave di **ArcGIS Location Platform** compaiono i pulsanti **Satellite** e **Ibrido** (satellite con strade
+e nomi) sulla mappa, e gli sfondi **Satellite Esri** e **Ibrido Esri** per le tavole PDF e la documentazione. La
+chiave resta sul server: il browser chiede le tessere all'app, che le chiede a Esri senza salvarle su disco.
+
+1. Su [location.arcgis.com](https://location.arcgis.com) crea un account ArcGIS Location Platform (gratuito: ogni mese
+   2 milioni di tessere comprese, poi si paga a consumo solo se aggiungi un metodo di pagamento).
+2. Nel portale apri **Content → New item → Developer credentials → API key credentials**.
+3. Nei permessi (privileges), in **Location services**, spunta **Basemaps** (immagini satellitari) e, se compare a parte,
+   **Static basemap tiles** (strade e nomi dell'ibrido). Crea la chiave e copiala subito: viene mostrata una sola volta.
+4. Nel file `.env` del server scrivi `ESRI_API_KEY=la-tua-chiave` e riavvia con `docker compose up -d`.
+
+Se la chiave non può usare le tessere statiche, l'ibrido prende strade e nomi dagli strati di riferimento pubblici di
+Esri (World Transportation e World Boundaries and Places). Se le immagini non compaiono,
+`docker compose logs backend | grep -i esri` mostra la risposta di Esri.
+
 ### Satellite di Google
+
+**Attenzione:** dall'8 luglio 2025 Google non dà più il satellite della Map Tiles API ai progetti con fatturazione
+nello Spazio economico europeo (errore 403 "not available for your account and region"). In Italia usa Esri.
+
 
 Con una chiave della **Map Tiles API** di Google compaiono i pulsanti **Satellite Google** e **Ibrido Google**
 (satellite con strade e nomi) sulla mappa, e gli stessi due sfondi per le tavole PDF. La chiave resta sul server: il browser chiede le tessere all'app, che le

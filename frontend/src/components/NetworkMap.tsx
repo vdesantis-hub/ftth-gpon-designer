@@ -26,6 +26,8 @@ import {
 // Con Vite il worker di MapLibre va indicato esplicitamente.
 maplibregl.setWorkerUrl(workerUrl)
 
+const ESRI_ATTRIBUTION =
+  'Powered by <a href="https://www.esri.com" target="_blank" rel="noreferrer">Esri</a> | Esri, Maxar, Earthstar Geographics, TomTom, Garmin, © OpenStreetMap contributors, GIS User Community'
 const ORTHO_TILES = import.meta.env.VITE_ORTHO_TILES as string | undefined
 const ORTHO_ATTRIBUTION = (import.meta.env.VITE_ORTHO_ATTRIBUTION as string | undefined) ?? ''
 
@@ -169,8 +171,9 @@ export default function NetworkMap(props: Props) {
   const map = useRef<maplibregl.Map | null>(null)
   const [ready, setReady] = useState(false)
   const [mapInstance, setMapInstance] = useState<maplibregl.Map | null>(null)
-  const [base, setBase] = useState<'mappa' | 'google' | 'google_ibrido' | 'ortofoto'>('mappa')
+  const [base, setBase] = useState<'mappa' | 'google' | 'google_ibrido' | 'esri' | 'esri_ibrido' | 'ortofoto'>('mappa')
   const [googleEnabled, setGoogleEnabled] = useState(false)
+  const [esriEnabled, setEsriEnabled] = useState(false)
   const [googleCopyright, setGoogleCopyright] = useState('')
   const [draftCount, setDraftCount] = useState(0)
   const [measureState, setMeasure] = useState<{ total: number; last: number; done: boolean; tool: Tool } | null>(null)
@@ -855,7 +858,14 @@ export default function NetworkMap(props: Props) {
 
   useEffect(() => {
     let cancelled = false
-    api.mapOptions().then((o) => !cancelled && setGoogleEnabled(o.google), () => undefined)
+    api.mapOptions().then(
+      (o) => {
+        if (cancelled) return
+        setGoogleEnabled(o.google)
+        setEsriEnabled(!!o.esri)
+      },
+      () => undefined,
+    )
     return () => {
       cancelled = true
     }
@@ -911,6 +921,29 @@ export default function NetworkMap(props: Props) {
   }, [ready, googleEnabled])
 
   useEffect(() => {
+    if (!ready || !esriEnabled) return
+    const m = map.current!
+    // Sfondi Esri serviti dall'app con la chiave sul server. L'ibrido è il satellite (stesse tessere, già in cache)
+    // con sopra lo strato trasparente di strade e nomi.
+    if (m.getSource('esri')) return
+    m.addSource('esri', {
+      type: 'raster',
+      tiles: [`${window.location.origin}/api/maps/esri/satellite/{z}/{x}/{y}`],
+      tileSize: 256,
+      maxzoom: 19,
+      attribution: ESRI_ATTRIBUTION,
+    })
+    m.addSource('esri_labels', {
+      type: 'raster',
+      tiles: [`${window.location.origin}/api/maps/esri/labels/{z}/{x}/{y}`],
+      tileSize: 256,
+      maxzoom: 19,
+    })
+    m.addLayer({ id: 'esri', type: 'raster', source: 'esri', layout: { visibility: 'none' } }, 'area-fill')
+    m.addLayer({ id: 'esri_labels', type: 'raster', source: 'esri_labels', layout: { visibility: 'none' } }, 'area-fill')
+  }, [ready, esriEnabled])
+
+  useEffect(() => {
     if (!ready) return
     const m = map.current!
     // OpenStreetMap si nasconde sotto gli altri sfondi: niente tessere inutili né attribuzioni sbagliate.
@@ -918,6 +951,10 @@ export default function NetworkMap(props: Props) {
     if (m.getLayer('ortho')) m.setLayoutProperty('ortho', 'visibility', base === 'ortofoto' ? 'visible' : 'none')
     for (const id of ['google', 'google_ibrido'])
       if (m.getLayer(id)) m.setLayoutProperty(id, 'visibility', base === id ? 'visible' : 'none')
+    if (m.getLayer('esri')) {
+      m.setLayoutProperty('esri', 'visibility', base === 'esri' || base === 'esri_ibrido' ? 'visible' : 'none')
+      m.setLayoutProperty('esri_labels', 'visibility', base === 'esri_ibrido' ? 'visible' : 'none')
+    }
     if (base !== 'google' && base !== 'google_ibrido') return
     const style = base === 'google_ibrido' ? 'ibrido' : 'satellite'
     // Attribuzione di Google per l'area visibile, aggiornata a ogni spostamento.
@@ -1010,7 +1047,7 @@ export default function NetworkMap(props: Props) {
           </button>
         </div>
       )}
-      {(ORTHO_TILES || googleEnabled) && (
+      {(ORTHO_TILES || googleEnabled || esriEnabled) && (
         <div className="map-toggle">
           <button className={base === 'mappa' ? '' : 'secondary'} onClick={() => setBase('mappa')}>
             Mappa
@@ -1023,6 +1060,16 @@ export default function NetworkMap(props: Props) {
           {googleEnabled && (
             <button className={base === 'google_ibrido' ? '' : 'secondary'} onClick={() => setBase('google_ibrido')}>
               Ibrido Google
+            </button>
+          )}
+          {esriEnabled && (
+            <button className={base === 'esri' ? '' : 'secondary'} onClick={() => setBase('esri')}>
+              Satellite
+            </button>
+          )}
+          {esriEnabled && (
+            <button className={base === 'esri_ibrido' ? '' : 'secondary'} onClick={() => setBase('esri_ibrido')}>
+              Ibrido
             </button>
           )}
           {ORTHO_TILES && (
