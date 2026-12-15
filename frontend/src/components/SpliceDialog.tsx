@@ -37,12 +37,18 @@ interface ClosureFormValues {
   notes: string
 }
 
-function ClosureFields({ v, onChange }: { v: ClosureFormValues; onChange: (v: ClosureFormValues) => void }) {
+function ClosureFields({ v, onChange, autoFocus = false }: { v: ClosureFormValues; onChange: (v: ClosureFormValues) => void; autoFocus?: boolean }) {
   return (
     <div className="closure-fields">
       <label>
         Nome
-        <input value={v.name} maxLength={64} placeholder="es. M-Via Roma" onChange={(e) => onChange({ ...v, name: e.target.value })} />
+        <input
+          value={v.name}
+          maxLength={64}
+          placeholder="es. M-Via Roma"
+          autoFocus={autoFocus}
+          onChange={(e) => onChange({ ...v, name: e.target.value })}
+        />
       </label>
       <label>
         Modello
@@ -114,11 +120,16 @@ function ClosureSection({
           {closure.max_trays ? `/${closure.max_trays}` : ''} {closure.trays === 1 && !closure.max_trays ? 'cartella' : 'cartelle'}
         </span>
         <span className="spacer" />
-        <button className="link" disabled={busy} onClick={() => {
-          setValues(closureValues(closure))
-          setEditing((e) => !e)
-        }}>
-          {editing ? 'Chiudi dati' : 'Dati'}
+        <button
+          className="secondary small"
+          disabled={busy}
+          title="Cambia nome, modello, cartelle al massimo e note della muffola"
+          onClick={() => {
+            setValues(closureValues(closure))
+            setEditing((e) => !e)
+          }}
+        >
+          {editing ? 'Chiudi' : closure.name ? '✎ Rinomina e dati' : '✎ Dai un nome'}
         </button>
         <button
           className="link danger"
@@ -132,7 +143,7 @@ function ClosureSection({
       {closure.notes && !editing && <p className="muted small">{closure.notes}</p>}
       {editing && (
         <div className="closure-edit">
-          <ClosureFields v={values} onChange={setValues} />
+          <ClosureFields v={values} onChange={setValues} autoFocus />
           <div className="row end">
             <button disabled={busy} onClick={async () => (await onSave(values)) && setEditing(false)}>
               Salva
@@ -158,9 +169,11 @@ interface Props {
   onClose: () => void
   /** Solo consultazione: si vede e si scarica il piano, senza modificarlo. */
   readOnly?: boolean
+  /** Apre subito il modulo "Nuova muffola". */
+  startNewClosure?: boolean
 }
 
-export default function SpliceDialog({ projectId, nodeId, onClose, readOnly = false }: Props) {
+export default function SpliceDialog({ projectId, nodeId, onClose, readOnly = false, startNewClosure = false }: Props) {
   const [plan, setPlan] = useState<SplicePlan | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -171,7 +184,9 @@ export default function SpliceDialog({ projectId, nodeId, onClose, readOnly = fa
   const [trayId, setTrayId] = useState<number | ''>('')
   const [notes, setNotes] = useState('')
   const [formMsg, setFormMsg] = useState<{ ok: boolean; text: string } | null>(null)
-  const [newClosure, setNewClosure] = useState<ClosureFormValues | null>(null)
+  const [newClosure, setNewClosure] = useState<ClosureFormValues | null>(
+    startNewClosure && !readOnly ? { name: '', model: '', maxTrays: '', notes: '' } : null,
+  )
   const [newTrays, setNewTrays] = useState('1')
   const [newTrayCapacity, setNewTrayCapacity] = useState<TrayCapacity>(12)
 
@@ -408,7 +423,7 @@ export default function SpliceDialog({ projectId, nodeId, onClose, readOnly = fa
                   <span className="closure-dot" />
                   <strong>Nuova muffola</strong>
                 </div>
-                <ClosureFields v={newClosure} onChange={setNewClosure} />
+                <ClosureFields v={newClosure} onChange={setNewClosure} autoFocus />
                 <div className="row">
                   <label className="inline">
                     Cartelle da mettere subito
