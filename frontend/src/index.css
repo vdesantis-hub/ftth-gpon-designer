@@ -2379,3 +2379,18 @@ button.help-close:hover {
   padding: 3px 10px;
   font-size: 12px;
 }
+.tray-head button.secondary.small.odf-rename {
+  margin-left: auto;
+  padding: 3px 10px;
+  font-size: 12px;
+}
+.tray-head button.odf-rename + button {
+  margin-left: 0;
+}
+.odf-rename-form {
+  margin: 0 0 8px;
+  gap: 8px;
+}
+.odf-rename-form input {
+  flex: 1;
+}

@@ -154,6 +154,7 @@ function OdfPanel({ odf, projectId, plan, busy, run }: { odf: OdfInfo } & Omit<P
   const [fiber, setFiber] = useState<number | ''>('')
   const [port, setPort] = useState<number | ''>('')
   const [msg, setMsg] = useState<string | null>(null)
+  const [renaming, setRenaming] = useState<string | null>(null)
 
   const taken = new Set(odf.ports.map((p) => p.port))
   const freePorts = Array.from({ length: odf.capacity }, (_, i) => i + 1).filter((p) => !taken.has(p))
@@ -210,6 +211,14 @@ function OdfPanel({ odf, projectId, plan, busy, run }: { odf: OdfInfo } & Omit<P
           ))}
         </select>
         <button
+          className="secondary small odf-rename"
+          disabled={busy}
+          title="Cambia il nome (o la posizione) dell'ODF"
+          onClick={() => setRenaming(renaming === null ? (odf.name ?? '') : null)}
+        >
+          {renaming !== null ? 'Chiudi' : odf.name ? '✎ Rinomina' : '✎ Dai un nome'}
+        </button>
+        <button
           className="link danger"
           disabled={busy}
           title="Elimina l'ODF"
@@ -218,6 +227,26 @@ function OdfPanel({ odf, projectId, plan, busy, run }: { odf: OdfInfo } & Omit<P
           Elimina
         </button>
       </div>
+      {renaming !== null && (
+        <form
+          className="row odf-rename-form"
+          onSubmit={async (e) => {
+            e.preventDefault()
+            if (await run(() => api.updateOdf(projectId, odf.id, { name: renaming.trim() || null }))) setRenaming(null)
+          }}
+        >
+          <input
+            autoFocus
+            placeholder="Nome o posizione, es. Rack 1 ripiano 2"
+            value={renaming}
+            maxLength={64}
+            onChange={(e) => setRenaming(e.target.value)}
+          />
+          <button type="submit" disabled={busy}>
+            Salva
+          </button>
+        </form>
+      )}
 
       {odf.ports.length === 0 ? (
         <p className="muted small">Nessuna fibra attestata.</p>
