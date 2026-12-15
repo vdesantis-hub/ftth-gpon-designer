@@ -42,6 +42,22 @@ def map_options(_: User = Depends(get_current_user)) -> dict:
     return {"google": bool(settings.google_maps_api_key), "esri": bool(settings.esri_api_key), "roads": bool(settings.router_url)}
 
 
+@router.get("/esri/labels/{z}/{x}/{y}")
+def esri_labels(z: int, x: int, y: int, _: User = Depends(get_current_user)) -> Response:
+    """Strade e nomi trasparenti: il browser li sovrappone alle stesse tessere del satellite (ibrido più veloce)."""
+    key = get_settings().esri_api_key
+    if not key:
+        raise HTTPException(404, "Satellite Esri non configurato: imposta ESRI_API_KEY sul server")
+    if not (0 <= z <= 22 and 0 <= x < 2**z and 0 <= y < 2**z):
+        raise HTTPException(404, "Tessera inesistente")
+    try:
+        content = esri_tiles.labels_png(key, z, x, y, timeout=get_settings().tile_timeout_s)
+    except esri_tiles.EsriTilesError as exc:
+        _log_once(f"Strade e nomi Esri non disponibili: {exc}")
+        raise HTTPException(502, str(exc)) from exc
+    return Response(content, media_type="image/png", headers={"Cache-Control": "private, max-age=86400"})
+
+
 @router.get("/esri/{style}/{z}/{x}/{y}")
 def esri_tile(style: Literal["satellite", "ibrido"], z: int, x: int, y: int, _: User = Depends(get_current_user)) -> Response:
     key = get_settings().esri_api_key

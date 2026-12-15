@@ -125,3 +125,13 @@ def test_hybrid_falls_back_to_imagery_without_labels(client, user_headers, esri,
     r = client.get("/api/maps/esri/ibrido/15/17600/12000", headers=user_headers)
     assert r.status_code == 200
     assert Image.open(io.BytesIO(r.content)).getpixel((128, 128))[1] < 120  # solo immagini
+
+
+def test_labels_tile_for_browser(client, user_headers, esri):
+    r = client.get("/api/maps/esri/labels/15/17600/12000", headers=user_headers)
+    assert r.status_code == 200 and r.headers["content-type"] == "image/png"
+    img = Image.open(io.BytesIO(r.content))
+    assert img.mode == "RGBA" and img.getpixel((128, 128))[3] == 255
+    r = client.get("/api/maps/esri/labels/15/17601/12000", headers=user_headers)
+    assert Image.open(io.BytesIO(r.content)).getpixel((128, 128))[3] == 0  # trasparente dove non ci sono nomi
+    assert client.get("/api/maps/esri/labels/15/17600/12000").status_code == 401

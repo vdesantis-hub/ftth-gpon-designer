@@ -18,6 +18,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from collections import OrderedDict
+from concurrent.futures import ThreadPoolExecutor
 
 from PIL import Image
 
@@ -110,12 +111,21 @@ def labels(key: str, z: int, x: int, y: int, timeout: float = 10) -> Image.Image
 
 
 def _legacy_labels(z: int, x: int, y: int, timeout: float) -> Image.Image:
+    # I due strati si scaricano insieme.
+    with ThreadPoolExecutor(max_workers=len(LEGACY_LABELS)) as pool:
+        parts = list(pool.map(lambda t: _request(t.format(z=z, x=x, y=y), None, timeout)[0], LEGACY_LABELS))
     out = Image.new("RGBA", (256, 256), (0, 0, 0, 0))
-    for template in LEGACY_LABELS:
-        data, _ = _request(template.format(z=z, x=x, y=y), None, timeout)
+    for data in parts:
         layer = Image.open(io.BytesIO(data)).convert("RGBA")
         out.alpha_composite(layer if layer.size == (256, 256) else layer.resize((256, 256)))
     return out
+
+
+def labels_png(key: str, z: int, x: int, y: int, timeout: float = 10) -> bytes:
+    """Strade e nomi da sovrapporre nel browser al satellite (PNG trasparente da 256 px)."""
+    out = io.BytesIO()
+    labels(key, z, x, y, timeout).save(out, "PNG")
+    return out.getvalue()
 
 
 def _static_labels(key: str, z: int, x: int, y: int, timeout: float) -> Image.Image:

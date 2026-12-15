@@ -923,18 +923,24 @@ export default function NetworkMap(props: Props) {
   useEffect(() => {
     if (!ready || !esriEnabled) return
     const m = map.current!
-    // Due sfondi Esri: satellite e ibrido (satellite con strade e nomi), serviti dall'app con la chiave sul server.
-    for (const [id, style] of [['esri', 'satellite'], ['esri_ibrido', 'ibrido']] as const) {
-      if (m.getSource(id)) continue
-      m.addSource(id, {
-        type: 'raster',
-        tiles: [`${window.location.origin}/api/maps/esri/${style}/{z}/{x}/{y}`],
-        tileSize: 256,
-        maxzoom: 19,
-        attribution: ESRI_ATTRIBUTION,
-      })
-      m.addLayer({ id, type: 'raster', source: id, layout: { visibility: 'none' } }, 'area-fill')
-    }
+    // Sfondi Esri serviti dall'app con la chiave sul server. L'ibrido è il satellite (stesse tessere, già in cache)
+    // con sopra lo strato trasparente di strade e nomi.
+    if (m.getSource('esri')) return
+    m.addSource('esri', {
+      type: 'raster',
+      tiles: [`${window.location.origin}/api/maps/esri/satellite/{z}/{x}/{y}`],
+      tileSize: 256,
+      maxzoom: 19,
+      attribution: ESRI_ATTRIBUTION,
+    })
+    m.addSource('esri_labels', {
+      type: 'raster',
+      tiles: [`${window.location.origin}/api/maps/esri/labels/{z}/{x}/{y}`],
+      tileSize: 256,
+      maxzoom: 19,
+    })
+    m.addLayer({ id: 'esri', type: 'raster', source: 'esri', layout: { visibility: 'none' } }, 'area-fill')
+    m.addLayer({ id: 'esri_labels', type: 'raster', source: 'esri_labels', layout: { visibility: 'none' } }, 'area-fill')
   }, [ready, esriEnabled])
 
   useEffect(() => {
@@ -943,8 +949,12 @@ export default function NetworkMap(props: Props) {
     // OpenStreetMap si nasconde sotto gli altri sfondi: niente tessere inutili né attribuzioni sbagliate.
     m.setLayoutProperty('osm', 'visibility', base === 'mappa' ? 'visible' : 'none')
     if (m.getLayer('ortho')) m.setLayoutProperty('ortho', 'visibility', base === 'ortofoto' ? 'visible' : 'none')
-    for (const id of ['google', 'google_ibrido', 'esri', 'esri_ibrido'])
+    for (const id of ['google', 'google_ibrido'])
       if (m.getLayer(id)) m.setLayoutProperty(id, 'visibility', base === id ? 'visible' : 'none')
+    if (m.getLayer('esri')) {
+      m.setLayoutProperty('esri', 'visibility', base === 'esri' || base === 'esri_ibrido' ? 'visible' : 'none')
+      m.setLayoutProperty('esri_labels', 'visibility', base === 'esri_ibrido' ? 'visible' : 'none')
+    }
     if (base !== 'google' && base !== 'google_ibrido') return
     const style = base === 'google_ibrido' ? 'ibrido' : 'satellite'
     // Attribuzione di Google per l'area visibile, aggiornata a ogni spostamento.
