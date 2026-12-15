@@ -82,3 +82,17 @@ def test_pdf_with_esri_background(client, designed, esri):  # noqa: F811
 
 def test_esri_background_requires_key(client, designed):  # noqa: F811
     assert client.get(f"{designed['base']}/export/pdf?sfondo=esri", headers=designed["h"]).status_code == 422
+
+
+def test_hybrid_falls_back_to_imagery_without_labels(client, user_headers, esri, monkeypatch):
+    real = esri_tiles._request
+
+    def no_labels(url, key, timeout=10):
+        if "labels" in url:
+            raise esri_tiles.EsriTilesError("Esri ha risposto 401: Token Invalid")
+        return real(url, key, timeout)
+
+    monkeypatch.setattr(esri_tiles, "_request", no_labels)
+    r = client.get("/api/maps/esri/ibrido/15/17600/12000", headers=user_headers)
+    assert r.status_code == 200
+    assert Image.open(io.BytesIO(r.content)).getpixel((128, 128))[1] < 120  # solo immagini

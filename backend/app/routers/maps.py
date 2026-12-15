@@ -16,7 +16,8 @@ from app.security import get_current_user
 from app.services import esri_tiles, geocode, google_tiles
 
 router = APIRouter(prefix="/api/maps", tags=["maps"])
-log = logging.getLogger(__name__)
+# Figlio di "uvicorn.error": così i messaggi compaiono in "docker compose logs backend".
+log = logging.getLogger("uvicorn.error.ftth.maps")
 _last_error = ""
 
 

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import io
 import json
+import logging
 import threading
 import urllib.error
 import urllib.parse
@@ -31,6 +32,10 @@ STYLES = ("satellite", "ibrido")
 
 class EsriTilesError(RuntimeError):
     pass
+
+
+log = logging.getLogger("uvicorn.error.ftth.esri")
+_labels_error = ""
 
 
 def _request(url: str, key: str, timeout: float = 10) -> tuple[bytes, dict]:
@@ -93,7 +98,14 @@ def tile(key: str, z: int, x: int, y: int, style: str = "satellite", timeout: fl
     image = Image.open(io.BytesIO(data)).convert("RGBA")
     if image.size != (256, 256):
         image = image.resize((256, 256))
-    image.alpha_composite(labels(key, z, x, y, timeout))
+    try:
+        image.alpha_composite(labels(key, z, x, y, timeout))
+    except EsriTilesError as exc:
+        # Senza strade e nomi (per esempio chiave senza il permesso "Static basemap tiles") si mostra almeno il satellite.
+        global _labels_error
+        if str(exc) != _labels_error:
+            _labels_error = str(exc)
+            log.warning("Ibrido Esri senza strade e nomi: %s", exc)
     out = io.BytesIO()
     image.convert("RGB").save(out, "JPEG", quality=88)
     return out.getvalue(), "image/jpeg"
