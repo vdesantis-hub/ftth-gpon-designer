@@ -26,6 +26,7 @@ from sqlalchemy.orm import Session  # noqa: E402
 
 from app.models import Building, Cable, CableRoute, Duct, Node, Project, Route, Splitter  # noqa: E402
 from app.services.fiber import cable_length, node_codes, pon_ports, used_fibers  # noqa: E402
+from app.services.splices import cable_tubes  # noqa: E402
 
 LAYER_ORDER = ("edifici", "nodi", "tratte", "cavi", "collegamenti")
 
@@ -154,6 +155,8 @@ def build_layers(db: Session, project_id: int, paths: list[dict], area=None) -> 
                 "fibre": c.fiber_count,
                 "fibre_uso": len(used_fibers(db, c.id)),
                 "tipo": c.cable_type,
+                "fo_tubo": c.fibers_per_tube,
+                "tubetti": ", ".join(t["color"] for t in cable_tubes(c)),
                 "stato": c.status,
                 "lungh_m": round(cable_length(db, c), 1),
                 "da": codes.get(c.start_node_id),

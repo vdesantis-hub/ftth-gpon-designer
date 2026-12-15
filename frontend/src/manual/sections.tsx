@@ -198,6 +198,12 @@ export const SECTIONS: Section[] = [
           Nella scheda: codice, tipo, scorta, note.
         </li>
         <li>
+          <b>Tubetti</b>: nella scheda del cavo scegli quante <b>fibre per tubetto</b> (1, 2, 4, 6, 8, 12 o 24) e il{' '}
+          <b>colore di ogni tubetto</b>. Se non lo cambi, i tubetti seguono il codice TIA/EIA-598 in ordine (blu, arancione,
+          verde…); <b>Colori standard</b> lo ripristina. Dentro ogni tubetto le fibre ripartono dal blu. Tubetto e colori si
+          vedono nelle cartelle di giunzione, negli ODF, nel piano Excel e negli export.
+        </li>
+        <li>
           <b>Drop e ONT</b>: il nodo <i>ONT cliente</i> è la terminazione dal cliente; i <i>cavi drop</i> da 1 o 2 fibre vanno di
           solito dal PTE all'ONT.
         </li>
@@ -227,7 +233,7 @@ export const SECTIONS: Section[] = [
         </li>
         <li>
           <b>Giunzioni a mano</b>: scegli fibra e cavo da unire, per esempio per fibre passanti o di scorta. Colori delle fibre
-          secondo TIA/EIA-598.
+          secondo TIA/EIA-598; il colore del tubetto è quello impostato nella scheda del cavo.
         </li>
         <li>
           <b>ODF</b> da 12 a 144 porte: <b>Collega tutto il cavo</b> attesta le fibre in ordine, <b>Collega la fibra</b> una sola.

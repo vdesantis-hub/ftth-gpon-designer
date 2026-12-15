@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { HelpLink } from '../help'
 import { BudgetTable } from './DesignPanels'
+import { FIBERS_PER_TUBE, TIA_COLORS, colorHex, standardTubeColor } from '../fiberColors'
 import {
   formatMeters,
   type CableFeature,
@@ -150,7 +151,15 @@ export function SplittersSection({ nodeId, nodeKind, hasClosure = false, splitte
 
 interface CablePanelProps {
   cable: CableFeature
-  onSave: (changes: { code: string; fiber_count: number; slack_m: number; cable_type: string; notes: string | null }) => Promise<void>
+  onSave: (changes: {
+    code: string
+    fiber_count: number
+    slack_m: number
+    cable_type: string
+    notes: string | null
+    fibers_per_tube: number
+    tube_colors: string[] | null
+  }) => Promise<void>
   onDelete: () => Promise<void>
 }
 
@@ -161,7 +170,16 @@ export function CablePanel({ cable, onSave, onDelete }: CablePanelProps) {
   const [slack, setSlack] = useState(p.slack_m)
   const [type, setType] = useState(p.cable_type)
   const [notes, setNotes] = useState(p.notes ?? '')
+  const [perTube, setPerTube] = useState(p.fibers_per_tube ?? 12)
+  const [custom, setCustom] = useState(p.custom_tube_colors ?? false)
+  const [tubeColors, setTubeColors] = useState<string[]>((p.tubes ?? []).map((t) => t.color))
   const [busy, setBusy] = useState(false)
+  const tubeCount = Math.max(1, Math.ceil(Math.max(fibers, 1) / perTube))
+  const colorOf = (i: number) => (custom ? tubeColors[i] : undefined) ?? standardTubeColor(i + 1)
+  const setTube = (i: number, color: string) => {
+    setTubeColors(Array.from({ length: tubeCount }, (_, j) => (j === i ? color : colorOf(j))))
+    setCustom(true)
+  }
   return (
     <div className="panel">
       <h3>
@@ -193,6 +211,48 @@ export function CablePanel({ cable, onSave, onDelete }: CablePanelProps) {
         </select>
       </label>
       <label>
+        Fibre per tubetto
+        <select value={perTube} onChange={(e) => setPerTube(Number(e.target.value))}>
+          {FIBERS_PER_TUBE.map((n) => (
+            <option key={n} value={n}>
+              {n}
+            </option>
+          ))}
+        </select>
+      </label>
+      <div className="tube-list">
+        <div className="tube-list-head">
+          <span>
+            Colori dei tubetti ({tubeCount}) <HelpLink section="fibra" />
+          </span>
+          {custom && (
+            <button type="button" className="link small" onClick={() => setCustom(false)} title="Torna ai colori TIA/EIA-598 in ordine">
+              Colori standard
+            </button>
+          )}
+        </div>
+        {Array.from({ length: tubeCount }, (_, i) => {
+          const first = i * perTube + 1
+          const last = Math.min((i + 1) * perTube, fibers)
+          const color = colorOf(i)
+          return (
+            <label key={i} className="tube-row">
+              <span className="fiber-dot" style={{ background: colorHex(color) }} />
+              <span className="tube-name">
+                T{i + 1} <span className="muted small">F{first}{last > first ? `–${last}` : ''}</span>
+              </span>
+              <select value={color} onChange={(e) => setTube(i, e.target.value)} aria-label={`Colore del tubetto ${i + 1}`}>
+                {TIA_COLORS.map((c) => (
+                  <option key={c.name} value={c.name}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )
+        })}
+      </div>
+      <label>
         Note
         <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} maxLength={1000} />
       </label>
@@ -205,7 +265,15 @@ export function CablePanel({ cable, onSave, onDelete }: CablePanelProps) {
           onClick={async () => {
             setBusy(true)
             try {
-              await onSave({ code: code.trim() || p.code, fiber_count: fibers, slack_m: slack, cable_type: type, notes: notes.trim() || null })
+              await onSave({
+                code: code.trim() || p.code,
+                fiber_count: fibers,
+                slack_m: slack,
+                cable_type: type,
+                notes: notes.trim() || null,
+                fibers_per_tube: perTube,
+                tube_colors: custom ? Array.from({ length: tubeCount }, (_, i) => colorOf(i)) : null,
+              })
             } finally {
               setBusy(false)
             }

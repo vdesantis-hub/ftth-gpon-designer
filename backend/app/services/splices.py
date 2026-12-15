@@ -38,16 +38,45 @@ class SpliceError(ValueError):
     pass
 
 
-def fiber_info(n: int) -> dict:
-    tube = (n - 1) // FIBERS_PER_TUBE + 1
-    color, hex_ = COLORS[(n - 1) % len(COLORS)]
-    tube_color, tube_hex = COLORS[(tube - 1) % len(COLORS)]
-    return {"fiber": n, "tube": tube, "color": color, "hex": hex_, "tube_color": tube_color, "tube_hex": tube_hex}
+COLOR_HEX = dict(COLORS)
+TUBE_SIZES = (1, 2, 4, 6, 8, 12, 24)
 
 
-def fiber_label(code: str, n: int) -> str:
-    f = fiber_info(n)
-    return f"{code} T{f['tube']} {f['tube_color']} · F{n} {f['color']}"
+def tube_count(cable: Cable) -> int:
+    per = cable.fibers_per_tube or FIBERS_PER_TUBE
+    return (cable.fiber_count + per - 1) // per
+
+
+def tube_color(cable: Cable | None, tube: int) -> tuple[str, str]:
+    """Colore del tubetto: quello scelto nella scheda del cavo, altrimenti TIA/EIA-598 in ordine."""
+    custom = (cable.tube_colors or []) if cable is not None else []
+    if tube <= len(custom) and custom[tube - 1] in COLOR_HEX:
+        name = custom[tube - 1]
+        return name, COLOR_HEX[name]
+    return COLORS[(tube - 1) % len(COLORS)]
+
+
+def fiber_info(n: int, cable: Cable | None = None) -> dict:
+    """Tubetto e colori della fibra n. Nel tubetto le fibre seguono TIA/EIA-598 (1 blu, 2 arancione...)."""
+    per = (cable.fibers_per_tube if cable is not None else None) or FIBERS_PER_TUBE
+    tube = (n - 1) // per + 1
+    color, hex_ = COLORS[(n - 1) % per % len(COLORS)]
+    t_color, t_hex = tube_color(cable, tube)
+    return {"fiber": n, "tube": tube, "color": color, "hex": hex_, "tube_color": t_color, "tube_hex": t_hex}
+
+
+def cable_tubes(cable: Cable) -> list[dict]:
+    per = cable.fibers_per_tube or FIBERS_PER_TUBE
+    out = []
+    for t in range(1, tube_count(cable) + 1):
+        name, hex_ = tube_color(cable, t)
+        out.append({"tube": t, "color": name, "hex": hex_, "first": (t - 1) * per + 1, "last": min(t * per, cable.fiber_count)})
+    return out
+
+
+def fiber_label(cable: Cable, n: int) -> str:
+    f = fiber_info(n, cable)
+    return f"{cable.code} T{f['tube']} {f['tube_color']} · F{n} {f['color']}"
 
 
 def node_cables(db: Session, node: Node) -> list[Cable]:
@@ -203,7 +232,7 @@ def check_manual(db: Session, node: Node, a: End, b: End) -> None:
     busy = {end for s in node_splices(db, node.id) for end in _ends(s)}
     on_odf = {(p.cable_id, p.fiber) for p in odf_ports(db, node.id)}
     for end in (a, b):
-        label = fiber_label(cables[end[0]].code, end[1])
+        label = fiber_label(cables[end[0]], end[1])
         if end in busy:
             raise SpliceError(f"{label} è già giuntata in questo nodo")
         if end in on_odf:
@@ -213,7 +242,7 @@ def check_manual(db: Session, node: Node, a: End, b: End) -> None:
     # Una fibra di un percorso ottico non va giuntata altrove a mano (l'altro capo è già impegnato).
     for end in (a, b):
         if db.scalar(select(LinkFiber.link_id).where(LinkFiber.cable_id == end[0], LinkFiber.fiber == end[1]).limit(1)):
-            raise SpliceError(f"{fiber_label(cables[end[0]].code, end[1])} è usata da un percorso ottico")
+            raise SpliceError(f"{fiber_label(cables[end[0]], end[1])} è usata da un percorso ottico")
 
 
 def fiber_status(db: Session, node: Node) -> dict[int, dict[int, str]]:
@@ -245,7 +274,7 @@ def check_odf_fiber(db: Session, node: Node, end: End) -> None:
         raise SpliceError("Il cavo non arriva in questo nodo")
     if not 1 <= end[1] <= cable.fiber_count:
         raise SpliceError(f"Il cavo {cable.code} ha {cable.fiber_count} fibre: la fibra {end[1]} non esiste")
-    label = fiber_label(cable.code, end[1])
+    label = fiber_label(cable, end[1])
     if any(end in _ends(s) for s in node_splices(db, node.id)):
         raise SpliceError(f"{label} è giuntata in questo nodo")
     if any((p.cable_id, p.fiber) == end for p in odf_ports(db, node.id)):
