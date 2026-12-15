@@ -5,6 +5,7 @@ import type { FeatureCollection, LineString, Point } from 'geojson'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { api, type ReferenceLayer } from '../api'
 import MapSearch from './MapSearch'
+import NodePreview from './NodePreview'
 import {
   BUDGET_COLORS,
   cableName,
@@ -20,6 +21,7 @@ import {
   type Network,
   type NodeKind,
   type Selection,
+  type SplitterInfo,
   type Tool,
 } from '../network'
 
@@ -38,6 +40,8 @@ const TOUCH = typeof window !== 'undefined' && window.matchMedia?.('(pointer: co
 const ITALY_CENTER: [number, number] = [12.5, 42.5]
 /** Distanza in pixel entro cui il cursore si aggancia a nodi e vertici. */
 const SNAP_PX = 12
+/** Nodi che al passaggio del mouse mostrano il loro contenuto (ODF, splitter, cartelle). */
+const PREVIEW_KINDS: string[] = ['armadio', 'pozzetto']
 
 function baseStyle(): StyleSpecification {
   const style: StyleSpecification = {
@@ -102,6 +106,8 @@ interface Props {
   highlightBuildings?: number[]
   /** Punto trovato con la ricerca OTDR. */
   otdrPoint?: Coordinate | null
+  /** Splitter del progetto, per l'anteprima del contenuto dei nodi al passaggio del mouse. */
+  splitters?: SplitterInfo[]
   /** Pannelli sopra la mappa. */
   children?: ReactNode
 }
@@ -176,6 +182,8 @@ export default function NetworkMap(props: Props) {
   const [esriEnabled, setEsriEnabled] = useState(false)
   const [googleCopyright, setGoogleCopyright] = useState('')
   const [draftCount, setDraftCount] = useState(0)
+  // Nodo sotto il cursore: se ne mostra il contenuto (ODF, splitter, cartelle).
+  const [hover, setHover] = useState<{ id: number; x: number; y: number; width: number; height: number } | null>(null)
   const [measureState, setMeasure] = useState<{ total: number; last: number; done: boolean; tool: Tool } | null>(null)
   // La misura vale solo per lo strumento con cui è stata fatta.
   const measure = measureState?.tool === props.tool ? measureState : null
@@ -647,6 +655,7 @@ export default function NetworkMap(props: Props) {
     m.on('mousemove', (e) => {
       const { tool: t } = live.current.props
       const canvas = m.getCanvas()
+      if (t.type !== 'select' || dragging || vertexDrag) setHover(null)
       if (dragging) return moveDrag(e.lngLat)
       if (vertexDrag) return moveVertex(e)
       if (t.type === 'route' || (t.type === 'measure' && !live.current.measureDone)) {
@@ -673,9 +682,18 @@ export default function NetworkMap(props: Props) {
         canvas.style.cursor = 'move'
         return
       }
-      const over = m.queryRenderedFeatures(e.point, { layers: ['nodes', 'cables', 'routes', 'buildings'] }).length > 0
-      canvas.style.cursor = over ? 'pointer' : ''
+      const hits = m.queryRenderedFeatures(e.point, { layers: ['nodes', 'cables', 'routes', 'buildings'] })
+      canvas.style.cursor = hits.length ? 'pointer' : ''
+      // Solo armadi e pozzetti mostrano cosa contengono.
+      const node = hits.find((f) => f.layer.id === 'nodes' && PREVIEW_KINDS.includes(f.properties.kind))
+      setHover(
+        node && !TOUCH && !e.originalEvent.buttons
+          ? { id: Number(node.properties.id), x: e.point.x, y: e.point.y, width: canvas.clientWidth, height: canvas.clientHeight }
+          : null,
+      )
     })
+    m.on('mouseout', () => setHover(null))
+    m.on('mousedown', () => setHover(null))
 
     m.on('mousedown', 'nodes', (e: MapLayerMouseEvent) => {
       const { tool: t, selection: sel } = live.current.props
@@ -1021,10 +1039,23 @@ export default function NetworkMap(props: Props) {
       .replace(/clic /g, 'tocca ')
   }
 
+  const hoverNode = hover ? (network?.nodes.features.find((f) => f.properties.id === hover.id)?.properties ?? null) : null
+
   return (
     <div className="map-wrap">
       <div ref={container} className="map" />
       {props.children}
+      {hoverNode && props.projectId !== undefined && tool.type === 'select' && (
+        <NodePreview
+          projectId={props.projectId}
+          node={hoverNode}
+          splitters={props.splitters ?? []}
+          x={hover!.x}
+          y={hover!.y}
+          width={hover!.width}
+          height={hover!.height}
+        />
+      )}
       {/* Durante il disegno la casella si nasconde: su tablet e telefono lascia posto ai pulsanti. */}
       <div hidden={tool.type !== 'select'}>
         <MapSearch map={mapInstance} projectId={props.projectId} />
