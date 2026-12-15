@@ -1,5 +1,6 @@
 import type { RoadOptions } from '../api'
 import { DROP_COUNTS, FIBER_COUNTS, LAYING_COLORS, LAYING_LABELS, LAYING_TYPES, NODE_COLORS, NODE_KINDS, NODE_LABELS, type Tool } from '../network'
+import { HelpLink } from '../help'
 
 interface Props {
   tool: Tool
@@ -32,9 +33,13 @@ export default function Toolbar({ tool, onChange, roads, onRoadsChange }: Props)
         {button({ type: 'area', purpose: 'status' }, "Stato in un'area")}
         {button({ type: 'area', purpose: 'delete' }, "🗑 Cancella in un'area")}
       </div>
-      <h3>Nodi</h3>
+      <h3>
+        Nodi <HelpLink section="disegno" />
+      </h3>
       <div className="tool-grid">{NODE_KINDS.map((k) => button({ type: 'node', kind: k }, NODE_LABELS[k], NODE_COLORS[k]))}</div>
-      <h3>Tratte</h3>
+      <h3>
+        Tratte <HelpLink section="disegno" />
+      </h3>
       <div className="tool-grid">
         {LAYING_TYPES.map((l) => button({ type: 'route', laying: l }, LAYING_LABELS[l], LAYING_COLORS[l], true))}
       </div>
@@ -78,11 +83,15 @@ export default function Toolbar({ tool, onChange, roads, onRoadsChange }: Props)
           )}
         </div>
       )}
-      <h3>Cavi ottici</h3>
+      <h3>
+        Cavi ottici <HelpLink section="fibra" />
+      </h3>
       <div className="tool-grid three">
         {FIBER_COUNTS.map((n) => button({ type: 'cable', fiberCount: n }, `${n} fo`, '#212529', true))}
       </div>
-      <h3>Cavi drop</h3>
+      <h3>
+        Cavi drop <HelpLink section="fibra" />
+      </h3>
       <div className="tool-grid">
         {DROP_COUNTS.map((n) => button({ type: 'cable', fiberCount: n }, `Drop ${n} fo`, '#6c757d', true))}
       </div>

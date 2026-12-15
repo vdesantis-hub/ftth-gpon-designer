@@ -1,4 +1,5 @@
 import { LAYING_LABELS, NODE_KINDS, NODE_LABELS, formatMeters, type NetworkSummary } from '../network'
+import { HelpLink } from '../help'
 
 export default function SummaryPanel({ summary }: { summary: NetworkSummary | null }) {
   if (!summary) return null
@@ -6,7 +7,9 @@ export default function SummaryPanel({ summary }: { summary: NetworkSummary | nu
   const routes = summary.routes.filter((r) => r.routes > 0)
   return (
     <div className="summary">
-      <h3>Riepilogo rete</h3>
+      <h3>
+        Riepilogo rete <HelpLink section="schede" />
+      </h3>
       {nodes.length === 0 && routes.length === 0 && <p className="muted small">Nessun elemento disegnato.</p>}
       {routes.length > 0 && (
         <table className="compact">

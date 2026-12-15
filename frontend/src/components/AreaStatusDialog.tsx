@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api, type AreaStatusSummary, type AreaStatusType } from '../api'
 import { ELEMENT_STATUSES, STATUS_LABELS, type Coordinate, type ElementStatus } from '../network'
+import { HelpLink } from '../help'
 
 const TYPES: { id: AreaStatusType; label: string }[] = [
   { id: 'nodi', label: 'Nodi' },
@@ -53,7 +54,9 @@ export default function AreaStatusDialog({ projectId, area, onRedraw, onClose, o
   return (
     <div className="backdrop" onClick={busy ? undefined : onClose}>
       <div className="card dialog area-delete-dialog" onClick={(e) => e.stopPropagation()}>
-        <h2>Cambia stato nell'area selezionata</h2>
+        <h2>
+          Cambia stato nell'area selezionata <HelpLink section="gestione" />
+        </h2>
         <p className="muted small">
           Dai lo stesso stato agli elementi dentro l'area disegnata sulla mappa.{' '}
           <button className="link" onClick={onRedraw} disabled={busy}>

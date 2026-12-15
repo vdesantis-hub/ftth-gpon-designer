@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import OdfSection from './OdfSection'
 import Attachments from './Attachments'
 import { api, type ClosureInfo, type FiberInfo, type SpliceEnd, type SpliceInfo, type SplicePlan, type TrayCapacity, type TrayInfo } from '../api'
+import { HelpLink } from '../help'
 
 const CAPACITIES: TrayCapacity[] = [6, 12, 24]
 
@@ -360,7 +361,8 @@ export default function SpliceDialog({ projectId, nodeId, onClose, readOnly = fa
     <div className="backdrop" onClick={onClose}>
       <div className="card dialog splice-dialog" onClick={(e) => e.stopPropagation()}>
         <div className="splice-head">
-          <h2>{plan?.can_have_closures ? 'Muffole, giunzioni e ODF' : 'Giunzioni e ODF'} · {plan?.node_code ?? ''}</h2>
+          <h2>{plan?.can_have_closures ? 'Muffole, giunzioni e ODF' : 'Giunzioni e ODF'} · {plan?.node_code ?? ''} <HelpLink section="giunzioni" />
+          </h2>
           <div className="row">
             {!readOnly && plan?.can_have_closures && (
               <button

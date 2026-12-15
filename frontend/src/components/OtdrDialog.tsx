@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { api, type OtdrResult } from '../api'
 import type { Cables, Network } from '../network'
+import { HelpLink } from '../help'
 
 interface Props {
   projectId: number
@@ -59,7 +60,9 @@ export default function OtdrDialog({ projectId, network, cables, initialCableId,
   return (
     <div className="otdr-panel card">
       <div className="otdr-head">
-        <h3>Ricerca guasto OTDR</h3>
+        <h3>
+          Ricerca guasto OTDR <HelpLink section="guasti" />
+        </h3>
         <button className="link" onClick={onClose} aria-label="Chiudi">
           ✕
         </button>

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { HelpLink } from '../help'
 import { BudgetTable } from './DesignPanels'
 import {
   formatMeters,
@@ -289,7 +290,9 @@ export function AssignBuildings({ onAssign }: { onAssign: (maxDistance: number, 
   const [messages, setMessages] = useState<string[]>([])
   return (
     <div className="assign">
-      <h3>Edifici → PTE</h3>
+      <h3>
+        Edifici → PTE <HelpLink section="import" />
+      </h3>
       <div className="row">
         <label className="small">
           Distanza massima (m)

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, type Attachment, type AttachmentTarget } from '../api'
 import { useAuth } from '../auth'
+import { HelpLink } from '../help'
 
 const ACCEPT = 'image/*,.pdf,.txt,.csv,.xlsx,.xls,.docx,.doc,.zip,.sor,.heic,.heif'
 const size = (n: number) => (n > 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1).replace('.', ',')} MB` : `${Math.max(1, Math.round(n / 1024))} kB`)
@@ -143,7 +144,9 @@ export default function Attachments({ projectId, targetType, targetId, compact =
   }
   return (
     <div className="panel">
-      <h3>Foto e documenti</h3>
+      <h3>
+        Foto e documenti <HelpLink section="foto" />
+      </h3>
       {body}
     </div>
   )

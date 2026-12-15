@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import Attachments from './Attachments'
 import { api, type Impact, type Incident, type IncidentKind, type IncidentStatus, type IncidentTarget } from '../api'
 import type { Coordinate } from '../network'
+import { HelpLink } from '../help'
 
 const STATUS_LABELS: Record<IncidentStatus, string> = { aperto: 'Aperto', in_corso: 'In corso', chiuso: 'Chiuso' }
 
@@ -171,7 +172,9 @@ export function IncidentsDialog({ projectId, incidents, canEdit, canDelete, onCl
   return (
     <div className="backdrop" onClick={onClose}>
       <div className="card dialog history-dialog" onClick={(e) => e.stopPropagation()}>
-        <h2>Guasti e interventi</h2>
+        <h2>
+          Guasti e interventi <HelpLink section="guasti" />
+        </h2>
         <label className="check">
           <input type="checkbox" checked={showClosed} onChange={(e) => setShowClosed(e.target.checked)} /> Mostra anche quelli chiusi
         </label>

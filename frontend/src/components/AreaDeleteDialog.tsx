@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api, type AreaDeleteSummary, type AreaDeleteType } from '../api'
 import type { Coordinate } from '../network'
+import { HelpLink } from '../help'
 
 const TYPES: { id: AreaDeleteType; label: string }[] = [
   { id: 'nodi', label: 'Nodi (con splitter, cartelle, giunzioni e ODF)' },
@@ -55,7 +56,9 @@ export default function AreaDeleteDialog({ projectId, area, onRedraw, onClose, o
   return (
     <div className="backdrop" onClick={busy ? undefined : onClose}>
       <div className="card dialog area-delete-dialog" onClick={(e) => e.stopPropagation()}>
-        <h2>Cancella nell'area selezionata</h2>
+        <h2>
+          Cancella nell'area selezionata <HelpLink section="gestione" />
+        </h2>
         <p className="muted small">
           Scegli cosa cancellare dentro l'area disegnata sulla mappa.{' '}
           <button className="link" onClick={onRedraw} disabled={busy}>

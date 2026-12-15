@@ -1,6 +1,7 @@
 import { useEffect, useState, type ChangeEvent } from 'react'
 import { api, type DocHeader, type DocSection, type PdfBackground } from '../api'
 import type { Coordinate } from '../network'
+import { HelpLink } from '../help'
 
 const STORAGE_KEY = 'ftth:intestazione'
 const MAX_LOGO_BYTES = 1_000_000
@@ -90,7 +91,9 @@ export default function DocDialog({ projectId, projectName, area, onRedraw, onCl
   return (
     <div className="backdrop" onClick={onClose}>
       <div className="card dialog doc-dialog" onClick={(e) => e.stopPropagation()}>
-        <h2>Documentazione {area ? "dell'area selezionata" : 'di tutto il progetto'}</h2>
+        <h2>
+          Documentazione {area ? "dell'area selezionata" : 'di tutto il progetto'} <HelpLink section="stampa" />
+        </h2>
         <p className="muted small">
           {area
             ? "Comprende gli elementi che toccano l'area disegnata in arancione sulla mappa."

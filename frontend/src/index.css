@@ -2133,3 +2133,213 @@ h3.loose-trays {
   }
 }
 .closure-box .closure-dot { margin: 0 6px 0 3px; }
+
+/* ---------- Istruzioni: tasto in alto, «?» accanto ai titoli, pannello laterale ---------- */
+.help-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  width: auto;
+  margin: 0 4px;
+  padding: 5px 12px 5px 6px;
+  border: 1px solid rgba(236, 106, 44, 0.65);
+  border-radius: 999px;
+  background: rgba(236, 106, 44, 0.12);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.12s, border-color 0.12s;
+}
+.help-button:hover {
+  background: rgba(236, 106, 44, 0.25);
+  border-color: #ec6a2c;
+}
+.help-button-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--accent-gradient);
+  color: #fff;
+  font-weight: 800;
+  font-size: 13px;
+}
+@media (max-width: 900px) {
+  .help-button {
+    padding: 4px;
+    margin: 0 2px;
+  }
+  .help-button-label {
+    display: none;
+  }
+  .help-button-icon {
+    width: 26px;
+    height: 26px;
+    font-size: 15px;
+  }
+}
+
+button.help-link {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  min-height: 0;
+  margin-left: 4px;
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  vertical-align: middle;
+  cursor: pointer;
+  box-shadow: none;
+}
+button.help-link:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--surface);
+}
+@media (pointer: coarse) {
+  button.help-link {
+    width: 26px;
+    height: 26px;
+    font-size: 13px;
+  }
+}
+
+.help-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  justify-content: flex-end;
+}
+.help-scrim {
+  position: absolute;
+  inset: 0;
+  background: rgba(13, 22, 40, 0.28);
+  animation: fade-in 0.12s ease-out;
+}
+.help-drawer.manual {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  width: min(560px, 100vw);
+  height: 100%;
+  padding: 16px 18px 0;
+  background: var(--bg);
+  box-shadow: var(--shadow-lg);
+  animation: help-in 0.16s ease-out;
+}
+@keyframes help-in {
+  from {
+    transform: translateX(24px);
+    opacity: 0;
+  }
+}
+.help-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.help-head h2 {
+  margin: 0;
+  font-size: 20px;
+}
+.help-full {
+  margin-left: auto;
+  font-size: 14px;
+  white-space: nowrap;
+}
+button.help-close {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 15px;
+  cursor: pointer;
+}
+button.help-close:hover {
+  background: var(--surface-2);
+}
+.help-search {
+  width: 100%;
+  padding: 9px 12px;
+  font-size: 15px;
+}
+.help-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-height: 96px;
+  overflow-y: auto;
+}
+.help-chips button {
+  width: auto;
+  padding: 3px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  box-shadow: none;
+}
+.help-chips button:hover,
+.help-chips button.active {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+.help-body.manual-body {
+  flex: 1;
+  overflow-y: auto;
+  max-width: none;
+  margin: 0 -18px;
+  padding: 4px 18px 40px;
+  border-top: 1px solid var(--border);
+}
+.help-body section {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 14px 16px 4px;
+  margin: 12px 0;
+  scroll-margin-top: 12px;
+}
+.help-body section h2 {
+  font-size: 18px;
+}
+.manual-faq dt {
+  font-weight: 600;
+  margin-top: 10px;
+}
+.manual-faq dd {
+  margin: 2px 0 8px 0;
+  color: var(--text);
+}
+.manual-body code {
+  font-family: ui-monospace, monospace;
+  font-size: 0.9em;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 0 4px;
+}
+@media print {
+  .help-layer {
+    display: none;
+  }
+}
