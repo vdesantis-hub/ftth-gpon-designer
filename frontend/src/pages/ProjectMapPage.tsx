@@ -880,6 +880,7 @@ export default function ProjectMapPage() {
           {...handlers}
           readOnly={!canDraw}
           projectId={projectId}
+          splitters={splitters}
         >
           {otdrOpen && (
             <OtdrDialog

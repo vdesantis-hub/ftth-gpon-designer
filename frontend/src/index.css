@@ -648,6 +648,58 @@ table.compact td {
 tr.total td {
   font-weight: 600;
 }
+/* Anteprima del contenuto di un nodo al passaggio del mouse. */
+.node-preview {
+  position: absolute;
+  z-index: 5;
+  width: 320px;
+  max-height: 60%;
+  overflow: hidden;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-lg);
+  padding: 10px 12px;
+  font-size: 13px;
+  line-height: 1.4;
+  pointer-events: none;
+}
+.node-preview-head {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding-bottom: 6px;
+  margin-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+}
+.node-preview-head > span:first-child {
+  color: var(--muted);
+}
+.node-preview-status {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--muted);
+}
+.node-preview section + section {
+  margin-top: 8px;
+}
+.node-preview h4 {
+  margin: 0 0 2px;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+.node-preview ul {
+  margin: 0;
+  padding-left: 16px;
+}
+.node-preview-muted {
+  color: var(--muted);
+  font-size: 12px;
+}
+
 .map-hint {
   position: absolute;
   left: 50%;

@@ -194,6 +194,10 @@ const SECTIONS: Section[] = [
           Le <b>bretelle</b> uniscono due porte di ODF dello stesso nodo.
         </li>
         <li>Il piano di giunzione del nodo si scarica in Excel. Ogni cartella ha anche le sue foto.</li>
+        <li>
+          Passando con il mouse su un <b>armadio</b> o un <b>pozzetto</b> vedi subito cosa contiene: ODF con porte occupate e cavi
+          attestati, splitter, cartelle di giunzione e cavi.
+        </li>
       </ul>
     ),
   },
