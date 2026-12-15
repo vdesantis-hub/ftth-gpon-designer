@@ -2049,3 +2049,87 @@ button.danger:not(.link):disabled {
     padding: 0;
   }
 }
+
+/* Muffole dentro i nodi (pozzetto, palo...) */
+.closure-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #0ca678;
+  box-shadow: 0 0 0 2px #fff, 0 0 0 3px #0ca678;
+  vertical-align: middle;
+  flex: none;
+}
+.closure-box {
+  margin: 8px 0 0;
+}
+.closure-box button {
+  width: 100%;
+}
+.closure-box p {
+  margin: 0;
+}
+.closure {
+  border: 1px solid #0ca678;
+  border-left-width: 4px;
+  border-radius: var(--radius);
+  padding: 8px 12px;
+  margin-bottom: 12px;
+  background: rgba(12, 166, 120, 0.04);
+}
+.closure .tray {
+  margin-bottom: 8px;
+}
+.closure-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+.closure-head .full {
+  color: #e03131;
+}
+.closure-head .spacer {
+  flex: 1;
+}
+.closure-add {
+  margin: 4px 0 8px;
+  gap: 6px;
+}
+.closure-add button {
+  padding: 3px 8px;
+  font-size: 12px;
+}
+.closure-fields {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px 10px;
+  margin-bottom: 6px;
+}
+.closure-fields .wide {
+  grid-column: 1 / -1;
+}
+.closure-fields label,
+.new-closure label.inline {
+  font-size: 12px;
+}
+.new-closure label.inline {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.new-closure label.inline input {
+  width: 70px;
+}
+h3.loose-trays {
+  font-size: 14px;
+  margin: 12px 0 6px;
+}
+@media (max-width: 600px) {
+  .closure-fields {
+    grid-template-columns: 1fr;
+  }
+}
+.closure-box .closure-dot { margin: 0 6px 0 3px; }

@@ -15,6 +15,8 @@ type Source = { olt: { node_id: number; port: number } } | { splitter: { splitte
 interface SplittersProps {
   nodeId: number
   nodeKind: NodeKind
+  /** Il nodo contiene una muffola (pozzetto o palo): allora può avere splitter. */
+  hasClosure?: boolean
   splitters: SplitterInfo[]
   oltPorts: OltPorts[]
   onAdd: (ratio: number) => Promise<void>
@@ -60,11 +62,12 @@ function currentValue(s: SplitterInfo): string {
   return `spl:${s.source.splitter.splitter_id}:${s.source.splitter.output}`
 }
 
-export function SplittersSection({ nodeId, nodeKind, splitters, oltPorts, onAdd, onDelete, onFeed }: SplittersProps) {
+export function SplittersSection({ nodeId, nodeKind, hasClosure = false, splitters, oltPorts, onAdd, onDelete, onFeed }: SplittersProps) {
   const here = splitters.filter((s) => s.node_id === nodeId)
   const [ratio, setRatio] = useState(8)
   const [busy, setBusy] = useState(false)
-  if (nodeKind === 'pozzetto' || nodeKind === 'palo' || nodeKind === 'ont') return null
+  // In un pozzetto o un palo lo splitter sta dentro una muffola: la sezione compare quando ce n'è una.
+  if (nodeKind === 'ont' || ((nodeKind === 'pozzetto' || nodeKind === 'palo') && !hasClosure)) return null
 
   async function run(action: () => Promise<void>) {
     setBusy(true)

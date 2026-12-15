@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import OdfSection from './OdfSection'
 import Attachments from './Attachments'
-import { api, type FiberInfo, type SpliceEnd, type SpliceInfo, type SplicePlan, type TrayCapacity } from '../api'
+import { api, type ClosureInfo, type FiberInfo, type SpliceEnd, type SpliceInfo, type SplicePlan, type TrayCapacity, type TrayInfo } from '../api'
 
 const CAPACITIES: TrayCapacity[] = [6, 12, 24]
 
@@ -29,6 +29,128 @@ function EndCell({ end }: { end: SpliceEnd }) {
   )
 }
 
+interface ClosureFormValues {
+  name: string
+  model: string
+  maxTrays: string
+  notes: string
+}
+
+function ClosureFields({ v, onChange }: { v: ClosureFormValues; onChange: (v: ClosureFormValues) => void }) {
+  return (
+    <div className="closure-fields">
+      <label>
+        Nome
+        <input value={v.name} maxLength={64} placeholder="es. M-Via Roma" onChange={(e) => onChange({ ...v, name: e.target.value })} />
+      </label>
+      <label>
+        Modello
+        <input value={v.model} maxLength={64} placeholder="es. 96 fo, a cupola" onChange={(e) => onChange({ ...v, model: e.target.value })} />
+      </label>
+      <label>
+        Cartelle al massimo
+        <input
+          type="number"
+          min={1}
+          max={100}
+          value={v.maxTrays}
+          placeholder="nessun limite"
+          onChange={(e) => onChange({ ...v, maxTrays: e.target.value })}
+        />
+      </label>
+      <label className="wide">
+        Note
+        <input value={v.notes} maxLength={500} onChange={(e) => onChange({ ...v, notes: e.target.value })} />
+      </label>
+    </div>
+  )
+}
+
+const closureValues = (c: ClosureInfo): ClosureFormValues => ({
+  name: c.name ?? '',
+  model: c.model ?? '',
+  maxTrays: c.max_trays ? String(c.max_trays) : '',
+  notes: c.notes ?? '',
+})
+
+const closureBody = (v: ClosureFormValues) => ({
+  name: v.name.trim() || null,
+  model: v.model.trim() || null,
+  max_trays: v.maxTrays ? Number(v.maxTrays) : null,
+  notes: v.notes.trim() || null,
+})
+
+/** Una muffola del nodo: dati modificabili, pulsanti per le cartelle, poi le sue cartelle. */
+function ClosureSection({
+  closure,
+  busy,
+  onSave,
+  onDelete,
+  onAddTray,
+  children,
+}: {
+  closure: ClosureInfo
+  busy: boolean
+  onSave: (v: ClosureFormValues) => Promise<boolean>
+  onDelete: () => void
+  onAddTray: (capacity: TrayCapacity) => void
+  children: ReactNode
+}) {
+  const [editing, setEditing] = useState(false)
+  const [values, setValues] = useState(closureValues(closure))
+  const full = closure.max_trays !== null && closure.trays >= closure.max_trays
+  return (
+    <section className="closure">
+      <div className="closure-head">
+        <span className="closure-dot" />
+        <strong>
+          Muffola {closure.number}
+          {closure.name ? ` «${closure.name}»` : ''}
+        </strong>
+        {closure.model && <span className="muted small">{closure.model}</span>}
+        <span className={`muted small ${full ? 'full' : ''}`}>
+          {closure.trays}
+          {closure.max_trays ? `/${closure.max_trays}` : ''} {closure.trays === 1 && !closure.max_trays ? 'cartella' : 'cartelle'}
+        </span>
+        <span className="spacer" />
+        <button className="link" disabled={busy} onClick={() => {
+          setValues(closureValues(closure))
+          setEditing((e) => !e)
+        }}>
+          {editing ? 'Chiudi dati' : 'Dati'}
+        </button>
+        <button
+          className="link danger"
+          disabled={busy}
+          title="Toglie la muffola con le sue cartelle"
+          onClick={onDelete}
+        >
+          Elimina
+        </button>
+      </div>
+      {closure.notes && !editing && <p className="muted small">{closure.notes}</p>}
+      {editing && (
+        <div className="closure-edit">
+          <ClosureFields v={values} onChange={setValues} />
+          <div className="row end">
+            <button disabled={busy} onClick={async () => (await onSave(values)) && setEditing(false)}>
+              Salva
+            </button>
+          </div>
+        </div>
+      )}
+      <div className="row closure-add">
+        {CAPACITIES.map((c) => (
+          <button key={c} className="secondary small" disabled={busy || full} onClick={() => onAddTray(c)}>
+            + Cartella da {c}
+          </button>
+        ))}
+      </div>
+      {children}
+    </section>
+  )
+}
+
 interface Props {
   projectId: number
   nodeId: number
@@ -48,6 +170,9 @@ export default function SpliceDialog({ projectId, nodeId, onClose, readOnly = fa
   const [trayId, setTrayId] = useState<number | ''>('')
   const [notes, setNotes] = useState('')
   const [formMsg, setFormMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  const [newClosure, setNewClosure] = useState<ClosureFormValues | null>(null)
+  const [newTrays, setNewTrays] = useState('1')
+  const [newTrayCapacity, setNewTrayCapacity] = useState<TrayCapacity>(12)
 
   useEffect(() => {
     let cancelled = false
@@ -98,8 +223,8 @@ export default function SpliceDialog({ projectId, nodeId, onClose, readOnly = fa
       )
       setFormMsg({
         ok: true,
-        text: added?.tray_number
-          ? `Giunzione aggiunta nella cartella ${added.tray_number}, posizione ${added.position}.`
+        text: added?.tray_label
+          ? `Giunzione aggiunta in ${added.tray_label.toLowerCase()}, posizione ${added.position}.`
           : 'Giunzione aggiunta, senza cartella: aggiungi una cartella o liberane un posto.',
       })
       setFiberA('')
@@ -124,7 +249,7 @@ export default function SpliceDialog({ projectId, nodeId, onClose, readOnly = fa
     return plan.trays.flatMap((t) =>
       Array.from({ length: t.capacity }, (_, i) => `${t.id}:${i + 1}`)
         .filter((k) => !taken.has(k))
-        .map((k) => ({ value: k, label: `Cartella ${t.number} · pos. ${k.split(':')[1]}` })),
+        .map((k) => ({ value: k, label: `${t.label} · pos. ${k.split(':')[1]}` })),
     )
   }
 
@@ -167,13 +292,87 @@ export default function SpliceDialog({ projectId, nodeId, onClose, readOnly = fa
     </tr>
   )
 
+  const trayCard = (t: TrayInfo) => {
+    if (!plan) return null
+    const rows = plan.splices.filter((s) => s.tray_id === t.id)
+    const title = t.closure_id === null ? t.label : `Cartella ${t.number}`
+    return (
+      <section key={t.id} className="tray">
+        <div className="tray-head">
+          <strong>{title}</strong>
+          <span className={`muted small ${t.used >= t.capacity ? 'full' : ''}`}>
+            {t.used}/{t.capacity} giunti
+          </span>
+          <select
+            value={t.capacity}
+            disabled={busy}
+            title="Capienza"
+            onChange={(e) => run(() => api.updateTray(projectId, t.id, { capacity: Number(e.target.value) as TrayCapacity }))}
+          >
+            {CAPACITIES.map((c) => (
+              <option key={c} value={c}>
+                da {c}
+              </option>
+            ))}
+          </select>
+          {plan.closures.length > 0 && (
+            <select
+              value={t.closure_id ?? ''}
+              disabled={busy}
+              title="Sposta la cartella in un'altra muffola"
+              onChange={(e) =>
+                run(() => api.updateTray(projectId, t.id, { closure_id: e.target.value === '' ? null : Number(e.target.value) }))
+              }
+            >
+              {plan.closures.map((c) => (
+                <option key={c.id} value={c.id}>
+                  in muffola {c.number}
+                </option>
+              ))}
+              <option value="">fuori dalle muffole</option>
+            </select>
+          )}
+          <button
+            className="link danger"
+            disabled={busy}
+            title="Elimina la cartella"
+            onClick={() =>
+              window.confirm(`Eliminare ${t.label.toLowerCase()}? Le sue giunzioni restano e passano nei posti liberi.`) &&
+              run(() => api.deleteTray(projectId, t.id))
+            }
+          >
+            Elimina
+          </button>
+        </div>
+        {rows.length === 0 ? (
+          <p className="muted small">Vuota.</p>
+        ) : (
+          <table className="splices">
+            <tbody>{rows.map(spliceRow)}</tbody>
+          </table>
+        )}
+        <Attachments projectId={projectId} targetType="tray" targetId={t.id} compact />
+      </section>
+    )
+  }
+
   return (
     <div className="backdrop" onClick={onClose}>
       <div className="card dialog splice-dialog" onClick={(e) => e.stopPropagation()}>
         <div className="splice-head">
-          <h2>Giunzioni e ODF · {plan?.node_code ?? ''}</h2>
+          <h2>{plan?.can_have_closures ? 'Muffole, giunzioni e ODF' : 'Giunzioni e ODF'} · {plan?.node_code ?? ''}</h2>
           <div className="row">
-            {!readOnly && CAPACITIES.map((c) => (
+            {!readOnly && plan?.can_have_closures && (
+              <button
+                className="secondary"
+                disabled={busy || newClosure !== null}
+                title="Mette una muffola dentro questo nodo"
+                onClick={() => setNewClosure({ name: '', model: '', maxTrays: '', notes: '' })}
+              >
+                + Muffola
+              </button>
+            )}
+            {!readOnly && plan && plan.closures.length === 0 && CAPACITIES.map((c) => (
               <button key={c} className="secondary" disabled={busy || !plan} onClick={() => run(() => api.addTray(projectId, nodeId, c))}>
                 + Cartella da {c}
               </button>
@@ -194,53 +393,82 @@ export default function SpliceDialog({ projectId, nodeId, onClose, readOnly = fa
         <fieldset className="plain" disabled={readOnly}>
         {plan && (
           <>
-            {plan.trays.length === 0 && (
-              <p className="muted">Nessuna cartella: aggiungine una, le giunzioni dei percorsi ottici vengono sistemate in automatico.</p>
+            {plan.trays.length === 0 && plan.closures.length === 0 && (
+              <p className="muted">
+                {plan.can_have_closures
+                  ? 'Nessuna muffola né cartella: metti una muffola o aggiungi una cartella. Le giunzioni dei percorsi ottici vengono sistemate in automatico.'
+                  : 'Nessuna cartella: aggiungine una, le giunzioni dei percorsi ottici vengono sistemate in automatico.'}
+              </p>
             )}
-            {plan.trays.map((t) => {
-              const rows = plan.splices.filter((s) => s.tray_id === t.id)
-              return (
-                <section key={t.id} className="tray">
-                  <div className="tray-head">
-                    <strong>Cartella {t.number}</strong>
-                    <span className={`muted small ${t.used >= t.capacity ? 'full' : ''}`}>
-                      {t.used}/{t.capacity} giunti
-                    </span>
-                    <select
-                      value={t.capacity}
-                      disabled={busy}
-                      title="Capienza"
-                      onChange={(e) => run(() => api.updateTray(projectId, t.id, Number(e.target.value) as TrayCapacity))}
-                    >
+            {newClosure && (
+              <section className="closure new-closure">
+                <div className="closure-head">
+                  <span className="closure-dot" />
+                  <strong>Nuova muffola</strong>
+                </div>
+                <ClosureFields v={newClosure} onChange={setNewClosure} />
+                <div className="row">
+                  <label className="inline">
+                    Cartelle da mettere subito
+                    <input type="number" min={0} max={100} value={newTrays} onChange={(e) => setNewTrays(e.target.value)} />
+                  </label>
+                  <label className="inline">
+                    da
+                    <select value={newTrayCapacity} onChange={(e) => setNewTrayCapacity(Number(e.target.value) as TrayCapacity)}>
                       {CAPACITIES.map((c) => (
                         <option key={c} value={c}>
-                          da {c}
+                          {c} giunti
                         </option>
                       ))}
                     </select>
-                    <button
-                      className="link danger"
-                      disabled={busy}
-                      title="Elimina la cartella"
-                      onClick={() =>
-                        window.confirm(`Eliminare la cartella ${t.number}? Le sue giunzioni restano e passano nei posti liberi.`) &&
-                        run(() => api.deleteTray(projectId, t.id))
-                      }
-                    >
-                      Elimina
-                    </button>
-                  </div>
-                  {rows.length === 0 ? (
-                    <p className="muted small">Vuota.</p>
-                  ) : (
-                    <table className="splices">
-                      <tbody>{rows.map(spliceRow)}</tbody>
-                    </table>
-                  )}
-                  <Attachments projectId={projectId} targetType="tray" targetId={t.id} compact />
-                </section>
-              )
-            })}
+                  </label>
+                </div>
+                {plan.closures.length === 0 && plan.trays.length > 0 && (
+                  <p className="muted small">Le {plan.trays.length} cartelle già presenti nel nodo entrano in questa muffola.</p>
+                )}
+                <div className="row end">
+                  <button className="secondary" disabled={busy} onClick={() => setNewClosure(null)}>
+                    Annulla
+                  </button>
+                  <button
+                    disabled={busy}
+                    onClick={async () => {
+                      const ok = await run(() =>
+                        api.addClosure(projectId, nodeId, {
+                          ...closureBody(newClosure),
+                          trays: Number(newTrays) || 0,
+                          tray_capacity: newTrayCapacity,
+                        }),
+                      )
+                      if (ok) setNewClosure(null)
+                    }}
+                  >
+                    Metti la muffola
+                  </button>
+                </div>
+              </section>
+            )}
+            {plan.closures.map((c) => (
+              <ClosureSection
+                key={c.id}
+                closure={c}
+                busy={busy}
+                onSave={(v) => run(() => api.updateClosure(projectId, c.id, closureBody(v)))}
+                onDelete={() =>
+                  window.confirm(
+                    `Togliere la muffola ${c.number}${c.name ? ` «${c.name}»` : ''} con le sue ${c.trays} cartelle? Le giunzioni restano nel nodo: quelle dei percorsi tornano nei posti liberi, le altre restano senza cartella.`,
+                  ) && run(() => api.deleteClosure(projectId, c.id))
+                }
+                onAddTray={(capacity) => run(() => api.addTray(projectId, nodeId, capacity, c.id))}
+              >
+                {plan.trays.filter((t) => t.closure_id === c.id).length === 0 && <p className="muted small">Nessuna cartella.</p>}
+                {plan.trays.filter((t) => t.closure_id === c.id).map(trayCard)}
+              </ClosureSection>
+            ))}
+            {plan.closures.length > 0 && plan.trays.some((t) => t.closure_id === null) && (
+              <h3 className="loose-trays">Cartelle fuori dalle muffole</h3>
+            )}
+            {plan.trays.filter((t) => t.closure_id === null).map(trayCard)}
             {unassigned.length > 0 && (
               <section className="tray unassigned">
                 <div className="tray-head">
@@ -306,7 +534,7 @@ export default function SpliceDialog({ projectId, nodeId, onClose, readOnly = fa
                       <option value="">Prima cartella libera</option>
                       {plan.trays.map((t) => (
                         <option key={t.id} value={t.id} disabled={t.used >= t.capacity}>
-                          Cartella {t.number} ({t.used}/{t.capacity})
+                          {t.label} ({t.used}/{t.capacity})
                         </option>
                       ))}
                     </select>

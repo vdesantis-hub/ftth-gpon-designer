@@ -11,9 +11,11 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.models import Cable, Node, Odf, OdfPatch, OdfPort, Splice, SpliceTray, User
+from app.models import Cable, Closure, Node, Odf, OdfPatch, OdfPort, Splice, SpliceTray, User
 from app.routers.fiber import _node
-from app.schemas import OdfConnectIn, OdfIn, OdfPatchIn, OdfPortIn, OdfUpdate, SpliceCreate, SpliceUpdate, TrayIn
+from app.schemas import (
+    ClosureIn, ClosureUpdate, OdfConnectIn, OdfIn, OdfPatchIn, OdfPortIn, OdfUpdate, SpliceCreate, SpliceUpdate, TrayIn, TrayUpdate,
+)
 from app.security import get_current_user
 from app.services import splices as svc
 
@@ -34,6 +36,33 @@ def _splice(db: Session, project_id: int, splice_id: int) -> Splice:
     return splice
 
 
+def _closure(db: Session, project_id: int, closure_id: int) -> Closure:
+    closure = db.get(Closure, closure_id)
+    if closure is None or db.get(Node, closure.node_id).project_id != project_id:
+        raise HTTPException(status_code=404, detail="Muffola non trovata")
+    return closure
+
+
+def _closure_name(c: Closure) -> str:
+    return f"Muffola {c.number}" + (f" ({c.name})" if c.name else "")
+
+
+def _tray_name(db: Session, tray: SpliceTray) -> str:
+    if tray.closure_id is None:
+        return f"La cartella {tray.number}"
+    return f"La cartella {tray.number} della muffola {db.get(Closure, tray.closure_id).number}"
+
+
+def _check_room(db: Session, closure: Closure, extra: int = 1) -> None:
+    if closure.max_trays is None:
+        return
+    count = db.scalar(select(func.count(SpliceTray.id)).where(SpliceTray.closure_id == closure.id)) or 0
+    if count + extra > closure.max_trays:
+        raise HTTPException(
+            status_code=409, detail=f"{_closure_name(closure)} contiene al massimo {closure.max_trays} cartelle (ne ha {count})"
+        )
+
+
 def _place(db: Session, splice: Splice, tray: SpliceTray | None, position: int | None) -> None:
     """Assegna cartella e posizione (prima libera se non indicata)."""
     if tray is None:
@@ -44,13 +73,13 @@ def _place(db: Session, splice: Splice, tray: SpliceTray | None, position: int |
     if position is None:
         slot = svc.free_slot(db, splice.node_id, tray)
         if slot is None:
-            raise HTTPException(status_code=409, detail=f"La cartella {tray.number} è piena ({tray.capacity} giunti)")
+            raise HTTPException(status_code=409, detail=f"{_tray_name(db, tray)} è piena ({tray.capacity} giunti)")
         position = slot[1]
     if position > tray.capacity:
-        raise HTTPException(status_code=422, detail=f"La cartella {tray.number} ha {tray.capacity} posizioni")
+        raise HTTPException(status_code=422, detail=f"{_tray_name(db, tray)} ha {tray.capacity} posizioni")
     other = db.scalar(select(Splice).where(Splice.tray_id == tray.id, Splice.position == position, Splice.id != splice.id))
     if other is not None:
-        raise HTTPException(status_code=409, detail=f"La posizione {position} della cartella {tray.number} è occupata")
+        raise HTTPException(status_code=409, detail=f"La posizione {position} di {_tray_name(db, tray).lower()} è occupata")
     splice.tray_id, splice.position = tray.id, position
 
 
@@ -65,11 +94,16 @@ def node_splice_plan(db: Session, node: Node) -> dict:
         far = c.end_node_id if c.start_node_id == node.id else c.start_node_id
         return {"cable_id": c.id, "cable_code": c.code, "toward": codes.get(far), **svc.fiber_info(fiber)}
 
+    closure_list = svc.closures(db, node.id)
+    closure_numbers = {c.id: c.number for c in closure_list}
     tray_list = svc.trays(db, node.id)
     numbers = {t.id: t.number for t in tray_list}
+    order = {t.id: i for i, t in enumerate(tray_list)}
+    labels = {t.id: svc.tray_label(t, closure_numbers) for t in tray_list}
+    short_labels = {t.id: svc.tray_label(t, closure_numbers, short=True) for t in tray_list}
     splices = sorted(
         svc.node_splices(db, node.id),
-        key=lambda s: (s.tray_id is None, numbers.get(s.tray_id, 0), s.position or 0, s.id),
+        key=lambda s: (s.tray_id is None, order.get(s.tray_id, 0), s.position or 0, s.id),
     )
     used = {t.id: 0 for t in tray_list}
     for s in splices:
@@ -93,12 +127,27 @@ def node_splice_plan(db: Session, node: Node) -> dict:
     return {
         "node_id": node.id,
         "node_code": node.code,
-        "trays": [{"id": t.id, "number": t.number, "capacity": t.capacity, "used": used[t.id]} for t in tray_list],
+        "node_kind": node.kind,
+        "can_have_closures": node.kind in svc.CLOSURE_NODE_KINDS,
+        "closures": [
+            {
+                "id": c.id, "number": c.number, "name": c.name, "model": c.model, "max_trays": c.max_trays, "notes": c.notes,
+                "trays": sum(1 for t in tray_list if t.closure_id == c.id),
+            }
+            for c in closure_list
+        ],
+        "trays": [
+            {"id": t.id, "number": t.number, "capacity": t.capacity, "used": used[t.id], "closure_id": t.closure_id,
+             "closure_number": closure_numbers.get(t.closure_id), "label": labels[t.id]}
+            for t in tray_list
+        ],
         "splices": [
             {
                 "id": s.id,
                 "tray_id": s.tray_id,
                 "tray_number": numbers.get(s.tray_id),
+                "tray_label": labels.get(s.tray_id),
+                "tray_short": short_labels.get(s.tray_id),
                 "position": s.position,
                 "kind": s.kind,
                 "notes": s.notes,
@@ -152,11 +201,30 @@ def get_splices(project_id: int, node_id: int, _: User = Depends(get_current_use
     return node_splice_plan(db, _node(db, project_id, node_id))
 
 
+def _default_closure(db: Session, node: Node) -> Closure | None:
+    """Muffola in cui va una cartella aggiunta senza dire dove: l'ultima con posto, se il nodo ha muffole."""
+    candidates = svc.closures(db, node.id)
+    if not candidates:
+        return None
+    for c in reversed(candidates):
+        count = db.scalar(select(func.count(SpliceTray.id)).where(SpliceTray.closure_id == c.id)) or 0
+        if c.max_trays is None or count < c.max_trays:
+            return c
+    raise HTTPException(status_code=409, detail="Le muffole di questo nodo sono piene: aggiungi una muffola o alza il numero di cartelle")
+
+
 @router.post("/nodes/{node_id}/trays", status_code=status.HTTP_201_CREATED)
 def add_tray(project_id: int, node_id: int, data: TrayIn, _: User = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
     node = _node(db, project_id, node_id)
-    number = (db.scalar(select(func.max(SpliceTray.number)).where(SpliceTray.node_id == node.id)) or 0) + 1
-    db.add(SpliceTray(node_id=node.id, number=number, capacity=data.capacity))
+    if data.closure_id is not None:
+        closure = _closure(db, project_id, data.closure_id)
+        if closure.node_id != node.id:
+            raise HTTPException(status_code=422, detail="La muffola è in un altro nodo")
+        _check_room(db, closure)
+    else:
+        closure = _default_closure(db, node)
+    closure_id = closure.id if closure else None
+    db.add(SpliceTray(node_id=node.id, closure_id=closure_id, number=svc.next_tray_number(db, node.id, closure_id), capacity=data.capacity))
     db.flush()
     svc.fill_trays(db, node.id)
     db.commit()
@@ -164,12 +232,24 @@ def add_tray(project_id: int, node_id: int, data: TrayIn, _: User = Depends(get_
 
 
 @router.patch("/splice-trays/{tray_id}")
-def update_tray(project_id: int, tray_id: int, data: TrayIn, _: User = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
+def update_tray(project_id: int, tray_id: int, data: TrayUpdate, _: User = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
     tray = _tray(db, project_id, tray_id)
-    highest = db.scalar(select(func.max(Splice.position)).where(Splice.tray_id == tray.id)) or 0
-    if data.capacity < highest:
-        raise HTTPException(status_code=409, detail=f"La cartella {tray.number} usa già la posizione {highest}: sposta prima quei giunti")
-    tray.capacity = data.capacity
+    if data.capacity is not None:
+        highest = db.scalar(select(func.max(Splice.position)).where(Splice.tray_id == tray.id)) or 0
+        if data.capacity < highest:
+            raise HTTPException(status_code=409, detail=f"{_tray_name(db, tray)} usa già la posizione {highest}: sposta prima quei giunti")
+        tray.capacity = data.capacity
+    if "closure_id" in data.model_fields_set and data.closure_id != tray.closure_id:
+        old = tray.closure_id
+        if data.closure_id is not None:
+            closure = _closure(db, project_id, data.closure_id)
+            if closure.node_id != tray.node_id:
+                raise HTTPException(status_code=422, detail="La muffola è in un altro nodo")
+            _check_room(db, closure)
+        number = svc.next_tray_number(db, tray.node_id, data.closure_id)
+        tray.closure_id, tray.number = data.closure_id, number
+        db.flush()
+        svc.renumber_trays(db, tray.node_id, old)
     db.flush()
     svc.fill_trays(db, tray.node_id)
     db.commit()
@@ -178,16 +258,85 @@ def update_tray(project_id: int, tray_id: int, data: TrayIn, _: User = Depends(g
 
 @router.delete("/splice-trays/{tray_id}")
 def delete_tray(project_id: int, tray_id: int, _: User = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
-    """Elimina la cartella: le sue giunzioni restano, senza cartella. Le altre cartelle vengono rinumerate."""
+    """Elimina la cartella: le sue giunzioni restano, senza cartella. Le altre cartelle della muffola vengono rinumerate."""
     tray = _tray(db, project_id, tray_id)
     node = db.get(Node, tray.node_id)
+    closure_id = tray.closure_id
     for s in db.scalars(select(Splice).where(Splice.tray_id == tray.id)):
         s.tray_id = s.position = None
     db.flush()
     db.delete(tray)
     db.flush()
-    for i, t in enumerate(svc.trays(db, node.id), start=1):
-        t.number = i
+    svc.renumber_trays(db, node.id, closure_id)
+    db.commit()
+    return node_splice_plan(db, node)
+
+
+# --- muffole dentro i nodi ----------------------------------------------------
+
+
+@router.post("/nodes/{node_id}/closures", status_code=status.HTTP_201_CREATED)
+def add_closure(project_id: int, node_id: int, data: ClosureIn, _: User = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
+    """Mette una muffola nel nodo, con le cartelle iniziali. Alla prima muffola, le cartelle già nel nodo ci entrano dentro."""
+    node = _node(db, project_id, node_id)
+    if node.kind == "muffola":
+        raise HTTPException(status_code=422, detail="Questo nodo è già una muffola: aggiungi direttamente le cartelle")
+    if node.kind not in svc.CLOSURE_NODE_KINDS:
+        raise HTTPException(status_code=422, detail="Una muffola va in un pozzetto, un palo, un armadio, un PTE o un POP")
+    first = not svc.closures(db, node.id)
+    loose = [t for t in svc.trays(db, node.id) if t.closure_id is None] if first else []
+    if data.max_trays is not None and len(loose) + data.trays > data.max_trays:
+        raise HTTPException(
+            status_code=409,
+            detail=f"La muffola contiene al massimo {data.max_trays} cartelle, ma ne servono {len(loose) + data.trays}",
+        )
+    number = (db.scalar(select(func.max(Closure.number)).where(Closure.node_id == node.id)) or 0) + 1
+    closure = Closure(node_id=node.id, number=number, name=data.name, model=data.model, max_trays=data.max_trays, notes=data.notes)
+    db.add(closure)
+    db.flush()
+    for t in loose:
+        t.closure_id = closure.id
+    for i in range(data.trays):
+        db.add(SpliceTray(node_id=node.id, closure_id=closure.id, number=len(loose) + i + 1, capacity=data.tray_capacity))
+    db.flush()
+    svc.fill_trays(db, node.id)
+    db.commit()
+    return node_splice_plan(db, node)
+
+
+@router.patch("/closures/{closure_id}")
+def update_closure(
+    project_id: int, closure_id: int, data: ClosureUpdate, _: User = Depends(get_current_user), db: Session = Depends(get_db)
+) -> dict:
+    closure = _closure(db, project_id, closure_id)
+    changes = data.model_dump(exclude_unset=True)
+    if changes.get("max_trays") is not None:
+        count = db.scalar(select(func.count(SpliceTray.id)).where(SpliceTray.closure_id == closure.id)) or 0
+        if changes["max_trays"] < count:
+            raise HTTPException(status_code=409, detail=f"{_closure_name(closure)} ha già {count} cartelle")
+    for key, value in changes.items():
+        setattr(closure, key, value.strip() or None if isinstance(value, str) else value)
+    db.commit()
+    return node_splice_plan(db, db.get(Node, closure.node_id))
+
+
+@router.delete("/closures/{closure_id}")
+def delete_closure(project_id: int, closure_id: int, _: User = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
+    """Toglie la muffola con le sue cartelle: le giunzioni restano nel nodo (quelle dei percorsi tornano nei posti liberi
+    rimasti, le altre senza cartella). Le altre muffole vengono rinumerate."""
+    closure = _closure(db, project_id, closure_id)
+    node = db.get(Node, closure.node_id)
+    tray_ids = select(SpliceTray.id).where(SpliceTray.closure_id == closure.id)
+    for s in db.scalars(select(Splice).where(Splice.tray_id.in_(tray_ids))):
+        s.tray_id = s.position = None
+    db.flush()
+    for t in db.scalars(select(SpliceTray).where(SpliceTray.closure_id == closure.id)):
+        db.delete(t)
+    db.flush()
+    db.delete(closure)
+    db.flush()
+    for i, c in enumerate(svc.closures(db, node.id), start=1):
+        c.number = i
     db.commit()
     return node_splice_plan(db, node)
 
@@ -410,7 +559,7 @@ def splice_plan_rows(plan: dict) -> list[list]:
     for s in plan["splices"]:
         a, b = s["a"], s["b"]
         rows.append([
-            s["tray_number"] or "—", s["position"] or "—",
+            s["tray_short"] or "—", s["position"] or "—",
             a["cable_code"], a["toward"], f"T{a['tube']} {a['tube_color']}", f"F{a['fiber']} {a['color']}",
             b["cable_code"], b["toward"], f"T{b['tube']} {b['tube_color']}", f"F{b['fiber']} {b['color']}",
             "automatica" if s["kind"] == "auto" else "manuale", s["notes"] or "",
@@ -458,7 +607,14 @@ def odf_plan_rows(plan: dict) -> list[list]:
 def write_plan_sheet(ws, plan: dict) -> None:
     ws.append([f"Piano di giunzione · {plan['node_code'] or ''}"])
     ws["A1"].font = Font(bold=True, size=13)
-    ws.append([f"{len(plan['trays'])} cartelle, {len(plan['splices'])} giunzioni"])
+    closures = plan.get("closures", [])
+    head = ""
+    if closures:
+        names = "; ".join(
+            f"M{c['number']}" + "".join(f" {x}" for x in (c["name"], c["model"]) if x) + f" ({c['trays']} cartelle)" for c in closures
+        )
+        head = f"{len(closures)} {'muffola' if len(closures) == 1 else 'muffole'}: {names} · "
+    ws.append([f"{head}{len(plan['trays'])} cartelle, {len(plan['splices'])} giunzioni"])
     ws.append([])
     ws.append(HEADERS)
     for cell in ws[4]:

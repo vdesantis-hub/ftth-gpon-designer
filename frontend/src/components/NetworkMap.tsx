@@ -539,6 +539,19 @@ export default function NetworkMap(props: Props) {
           'circle-stroke-width': 1,
         },
       })
+      // Pozzetti, pali e armadi con una muffola dentro: anello del colore delle muffole attorno al nodo.
+      m.addLayer({
+        id: 'nodes-closure',
+        type: 'circle',
+        source: 'nodes',
+        filter: ['all', ['>', ['coalesce', ['get', 'closures'], 0], 0], ['!=', ['get', 'kind'], 'muffola']],
+        paint: {
+          'circle-radius': ['match', ['get', 'kind'], 'pop', 14, 'armadio', 13, 'pte', 11, 9],
+          'circle-color': NODE_COLORS.muffola,
+          'circle-stroke-color': '#ffffff',
+          'circle-stroke-width': 1,
+        },
+      })
       m.addLayer({
         id: 'nodes',
         type: 'circle',
@@ -716,7 +729,9 @@ export default function NetworkMap(props: Props) {
       const hits = m.queryRenderedFeatures(e.point, { layers: ['nodes', 'cables', 'routes', 'buildings'] })
       canvas.style.cursor = hits.length ? 'pointer' : ''
       // Solo armadi e pozzetti mostrano cosa contengono.
-      const node = hits.find((f) => f.layer.id === 'nodes' && PREVIEW_KINDS.includes(f.properties.kind))
+      const node = hits.find(
+        (f) => f.layer.id === 'nodes' && (PREVIEW_KINDS.includes(f.properties.kind) || Number(f.properties.closures ?? 0) > 0),
+      )
       setHover(
         node && !TOUCH && !e.originalEvent.buttons
           ? { id: Number(node.properties.id), x: e.point.x, y: e.point.y, width: canvas.clientWidth, height: canvas.clientHeight }

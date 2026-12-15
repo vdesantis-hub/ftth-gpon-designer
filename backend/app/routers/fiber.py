@@ -8,7 +8,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, aliased
 
 from app.db import get_db
-from app.models import Building, Cable, CableRoute, Link, LinkFiber, Node, Project, Route, Splitter, User
+from app.models import Building, Cable, CableRoute, Closure, Link, LinkFiber, Node, Project, Route, Splitter, User
 from app.routers.projects import get_project_or_404
 from app.schemas import (
     AssignBuildingsIn,
@@ -228,8 +228,11 @@ def create_splitter(
     project_id: int, node_id: int, data: SplitterCreate, _: User = Depends(get_current_user), db: Session = Depends(get_db)
 ) -> SplitterOut:
     node = _node(db, project_id, node_id)
-    if node.kind in ("pozzetto", "palo", "ont"):
-        raise HTTPException(status_code=422, detail="Gli splitter vanno in POP, armadi, muffole o PTE")
+    has_closure = db.scalar(select(func.count(Closure.id)).where(Closure.node_id == node.id)) or 0
+    if node.kind == "ont" or (node.kind in ("pozzetto", "palo") and not has_closure):
+        raise HTTPException(
+            status_code=422, detail="Gli splitter vanno in POP, armadi, muffole o PTE (in un pozzetto o un palo, prima metti una muffola)"
+        )
     level = data.level or (1 if node.kind in ("armadio", "pop") else 2)
     rules = project_rules(db.get(Project, project_id))
     ratio = data.ratio or (rules.level1_ratio if level == 1 else rules.level2_ratio)

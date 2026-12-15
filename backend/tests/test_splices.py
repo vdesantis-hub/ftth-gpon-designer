@@ -45,7 +45,8 @@ def test_automatic_splices_fill_trays(client, net):  # noqa: F811
     assert cv1["toward"] == "POP-001" and cv1["fibers"][0]["status"] == "giuntata" and cv1["fibers"][1]["status"] == "libera"
 
     plan = _post(client, h, _url(net, f"/nodes/{z}/trays"), {"capacity": 12})
-    assert plan["trays"] == [{"id": plan["trays"][0]["id"], "number": 1, "capacity": 12, "used": 1}]
+    assert plan["trays"] == [{"id": plan["trays"][0]["id"], "number": 1, "capacity": 12, "used": 1,
+                              "closure_id": None, "closure_number": None, "label": "Cartella 1"}]
     assert plan["splices"][0]["tray_number"] == 1 and plan["splices"][0]["position"] == 1
     assert client.post(_url(net, f"/nodes/{z}/trays"), json={"capacity": 10}, headers=h).status_code == 422
 
