@@ -280,7 +280,16 @@ export const api = {
   updateCable: (
     projectId: number,
     cableId: number,
-    changes: { code?: string; fiber_count?: number; cable_type?: string; slack_m?: number; notes?: string | null; status?: ElementStatus },
+    changes: {
+      code?: string
+      fiber_count?: number
+      cable_type?: string
+      slack_m?: number
+      notes?: string | null
+      status?: ElementStatus
+      fibers_per_tube?: number
+      tube_colors?: string[] | null
+    },
   ) => request<CableFeature>(`/projects/${projectId}/cables/${cableId}`, { method: 'PATCH', body: JSON.stringify(changes) }),
   deleteCable: (projectId: number, cableId: number) =>
     request<void>(`/projects/${projectId}/cables/${cableId}`, { method: 'DELETE' }),

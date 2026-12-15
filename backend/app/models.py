@@ -179,6 +179,10 @@ class Cable(Base):
     slack_m: Mapped[float] = mapped_column(default=0)  # scorta totale
     notes: Mapped[str | None] = mapped_column(String(1000))
     status: Mapped[str] = mapped_column(String(16), default="progetto", server_default="progetto")
+    # Struttura a tubetti (loose tube): fibre in ogni tubetto e colore di ciascun tubetto.
+    # tube_colors vuoto = colori TIA/EIA-598 in ordine; altrimenti un nome di colore per tubetto.
+    fibers_per_tube: Mapped[int] = mapped_column(default=12, server_default="12")
+    tube_colors: Mapped[list | None] = mapped_column(JSONB)
 
     segments: Mapped[list["CableRoute"]] = relationship(
         back_populates="cable", cascade="all, delete-orphan", passive_deletes=True, order_by="CableRoute.seq"

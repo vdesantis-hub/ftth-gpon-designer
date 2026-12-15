@@ -92,7 +92,7 @@ def node_splice_plan(db: Session, node: Node) -> dict:
     def end(cable_id: int, fiber: int) -> dict:
         c = cables.get(cable_id) or db.get(Cable, cable_id)
         far = c.end_node_id if c.start_node_id == node.id else c.start_node_id
-        return {"cable_id": c.id, "cable_code": c.code, "toward": codes.get(far), **svc.fiber_info(fiber)}
+        return {"cable_id": c.id, "cable_code": c.code, "toward": codes.get(far), **svc.fiber_info(fiber, c)}
 
     closure_list = svc.closures(db, node.id)
     closure_numbers = {c.id: c.number for c in closure_list}
@@ -162,7 +162,7 @@ def node_splice_plan(db: Session, node: Node) -> dict:
                 "code": c.code,
                 "fiber_count": c.fiber_count,
                 "toward": codes.get(c.end_node_id if c.start_node_id == node.id else c.start_node_id),
-                "fibers": [{**svc.fiber_info(n), "status": status_map[c.id][n]} for n in range(1, c.fiber_count + 1)],
+                "fibers": [{**svc.fiber_info(n, c), "status": status_map[c.id][n]} for n in range(1, c.fiber_count + 1)],
             }
             for c in cables.values()
         ],
@@ -185,8 +185,8 @@ def node_splice_plan(db: Session, node: Node) -> dict:
             for x in patches
         ],
         "conflicts": [
-            {"message": f"Il percorso ottico richiede {svc.fiber_label(cables[a[0]].code, a[1])} → "
-                        f"{svc.fiber_label(cables[b[0]].code, b[1])}, ma una delle due fibre è già giuntata a mano",
+            {"message": f"Il percorso ottico richiede {svc.fiber_label(cables[a[0]], a[1])} → "
+                        f"{svc.fiber_label(cables[b[0]], b[1])}, ma una delle due fibre è già giuntata a mano",
              "splice_id": c["splice_id"]}
             for c in conflicts
             for a, b in [c["pair"]]

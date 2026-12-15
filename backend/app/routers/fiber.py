@@ -22,6 +22,7 @@ from app.schemas import (
 )
 from app.security import get_current_user, has_permission
 from app.services.design import compute_budget, project_rules
+from app.services.splices import COLOR_HEX, cable_tubes, tube_count
 from app.services.fiber import (
     SPLITTER_LOSS_DB,
     NetworkError,
@@ -91,6 +92,9 @@ def _cable_feature(db: Session, cable: Cable, codes: dict[int, str]) -> dict:
             "end_code": codes.get(cable.end_node_id),
             "notes": cable.notes,
             "status": cable.status,
+            "fibers_per_tube": cable.fibers_per_tube,
+            "custom_tube_colors": bool(cable.tube_colors),
+            "tubes": cable_tubes(cable),
             "route_ids": [s.route_id for s in cable.segments],
         },
     }
@@ -129,6 +133,7 @@ def create_cable(project_id: int, data: CableCreate, _: User = Depends(get_curre
         fiber_count=data.fiber_count,
         cable_type=data.cable_type,
         slack_m=data.slack_m,
+        fibers_per_tube=data.fibers_per_tube,
         start_node_id=data.start_node_id,
         end_node_id=data.end_node_id,
         segments=[CableRoute(seq=i, route_id=route.id) for i, (route, _a, _b) in enumerate(path)],
@@ -150,9 +155,18 @@ def update_cable(
         used = used_fibers(db, cable_id)
         if used and changes["fiber_count"] < max(used):
             raise HTTPException(status_code=422, detail=f"La fibra {max(used)} è in uso: il cavo non può averne meno")
+    if changes.get("tube_colors"):
+        bad = [c for c in changes["tube_colors"] if c not in COLOR_HEX]
+        if bad:
+            raise HTTPException(status_code=422, detail=f"Colore non previsto: {bad[0]}")
     for key, value in changes.items():
-        if value is not None or key == "notes":
+        if key == "tube_colors":
+            cable.tube_colors = value or None
+        elif value is not None or key == "notes":
             setattr(cable, key, value)
+    if cable.tube_colors:
+        # Un colore per tubetto: si tolgono quelli in più se il cavo ha meno tubetti.
+        cable.tube_colors = cable.tube_colors[: tube_count(cable)] or None
     db.commit()
     return _cable_feature(db, cable, node_codes(db, project_id))
 

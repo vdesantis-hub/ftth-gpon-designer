@@ -230,3 +230,27 @@ def test_odf(client, net, tecnico_headers, lettore_headers):  # noqa: F811
     assert [(o["number"], o["name"]) for o in plan["odfs"]] == [(1, "Rack B")] and plan["patches"] == []
     ont = _post(client, h, f"{net['base']}/nodes", {"kind": "ont", "coordinates": [12.5, 41.9]})["id"]
     assert client.post(_url(net, f"/nodes/{ont}/odfs"), json={"capacity": 12}, headers=h).status_code == 422
+
+
+def test_tube_colors(client, net):  # noqa: F811
+    """Fibre per tubetto e colori dei tubetti scelti nella scheda del cavo, usati anche nel piano di giunzione."""
+    h, z = net["h"], net["ids"]["Z"]
+    c1, c2, _, _ = _setup(client, net)
+    cable = client.get(f"{net['base']}/cables", headers=h).json()["features"][0]["properties"]
+    assert cable["fibers_per_tube"] == 12 and not cable["custom_tube_colors"]
+    assert [(t["tube"], t["color"], t["first"], t["last"]) for t in cable["tubes"]] == [(1, "blu", 1, 12), (2, "arancione", 13, 24)]
+
+    r = client.patch(f"{net['base']}/cables/{c1}", json={"fibers_per_tube": 6, "tube_colors": ["rosso", "verde", "nero", "giallo", "viola"]}, headers=h)
+    assert r.status_code == 200, r.text
+    p = r.json()["properties"]
+    assert p["custom_tube_colors"] and [t["color"] for t in p["tubes"]] == ["rosso", "verde", "nero", "giallo"]
+    assert p["tubes"][1]["first"] == 7 and p["tubes"][1]["hex"] == "#2f9e44"
+
+    plan = client.get(_url(net, f"/nodes/{z}/splices"), headers=h).json()
+    f8 = next(c for c in plan["cables"] if c["id"] == c1)["fibers"][7]
+    assert (f8["tube"], f8["tube_color"], f8["color"]) == (2, "verde", "arancione")
+
+    assert client.patch(f"{net['base']}/cables/{c1}", json={"tube_colors": ["fucsia"]}, headers=h).status_code == 422
+    assert client.patch(f"{net['base']}/cables/{c1}", json={"fibers_per_tube": 5}, headers=h).status_code == 422
+    p = client.patch(f"{net['base']}/cables/{c1}", json={"tube_colors": None}, headers=h).json()["properties"]
+    assert not p["custom_tube_colors"] and [t["color"] for t in p["tubes"]] == ["blu", "arancione", "verde", "marrone"]

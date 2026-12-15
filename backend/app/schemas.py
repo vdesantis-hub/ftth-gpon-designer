@@ -198,6 +198,8 @@ class NetworkSummary(BaseModel):
     total_route_length_m: float
 
 
+FibersPerTube = Literal[1, 2, 4, 6, 8, 12, 24]
+
 FIBER_COUNTS = (2, 4, 6, 8, 12, 24, 36, 48, 72, 96, 144, 192, 288)
 
 
@@ -208,6 +210,7 @@ class CableCreate(BaseModel):
     cable_type: str = Field(default="G.657A2", max_length=32)
     slack_m: float = Field(default=0, ge=0, le=10000)
     code: str | None = Field(default=None, max_length=64)
+    fibers_per_tube: FibersPerTube = 12
 
 
 class CableUpdate(BaseModel):
@@ -217,6 +220,9 @@ class CableUpdate(BaseModel):
     slack_m: float | None = Field(default=None, ge=0, le=10000)
     notes: str | None = Field(default=None, max_length=1000)
     status: ElementStatus | None = None
+    fibers_per_tube: FibersPerTube | None = None
+    # Nome di colore TIA/EIA-598 per ogni tubetto, in ordine; lista vuota o null = colori standard.
+    tube_colors: list[str] | None = Field(default=None, max_length=288)
 
 
 SplitterRatio = Literal[2, 4, 8, 16, 32, 64]

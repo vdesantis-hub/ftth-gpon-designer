@@ -119,7 +119,18 @@ export interface CableProps {
   end_code: string | null
   notes: string | null
   status: ElementStatus
+  fibers_per_tube: number
+  custom_tube_colors: boolean
+  tubes: CableTube[]
   route_ids: number[]
+}
+
+export interface CableTube {
+  tube: number
+  color: string
+  hex: string
+  first: number
+  last: number
 }
 
 export type CableFeature = Feature<LineString, CableProps>
