@@ -16,18 +16,19 @@
   --border: #dde3ec;
   --border-strong: #c3ccd9;
 
-  --primary: #1f5fd6;
-  --primary-hover: #1a50b8;
-  --primary-soft: #e8f0fd;
-  --link: #1f5fd6;
-  /* Arancio del marchio (la luce nella fibra). */
-  --accent: #f06418;
-  --danger: #c4321f;
+  /* Colori del marchio Alconn: blu notte e arancio-rosso sfumato. */
+  --primary: #17426e;
+  --primary-hover: #0f3157;
+  --primary-soft: #e8eff7;
+  --link: #1f5b96;
+  --accent: #e5562f;
+  --accent-gradient: linear-gradient(135deg, #ec6a2c, #d6403f);
+  --danger: #b3261e;
   --danger-soft: #fdecea;
   --success: #23865a;
   --warning: #c26a06;
 
-  --header-bg: #101a2e;
+  --header-bg: #091d31;
   --header-text: #e6ebf3;
   --header-muted: #9aa7bd;
 
@@ -36,7 +37,7 @@
   --shadow-sm: 0 1px 2px rgba(16, 26, 46, 0.06);
   --shadow: 0 1px 3px rgba(16, 26, 46, 0.08), 0 4px 12px rgba(16, 26, 46, 0.05);
   --shadow-lg: 0 12px 40px rgba(16, 26, 46, 0.22);
-  --ring: 0 0 0 3px rgba(31, 95, 214, 0.25);
+  --ring: 0 0 0 3px rgba(31, 91, 150, 0.28);
 }
 
 * {
@@ -94,17 +95,18 @@ button {
   font: inherit;
   font-weight: 500;
   padding: 7px 14px;
-  border: 1px solid var(--primary);
+  border: 1px solid transparent;
   border-radius: var(--radius);
-  background: var(--primary);
+  /* Pulsante principale col gradiente del marchio, come sul sito Alconn. */
+  background: var(--accent-gradient);
   color: #fff;
   cursor: pointer;
   box-shadow: var(--shadow-sm);
-  transition: background-color 0.12s, border-color 0.12s, box-shadow 0.12s, color 0.12s;
+  transition: background-color 0.12s, border-color 0.12s, box-shadow 0.12s, color 0.12s, filter 0.12s;
 }
 button:hover:not(:disabled) {
-  background: var(--primary-hover);
-  border-color: var(--primary-hover);
+  filter: brightness(1.07);
+  box-shadow: 0 3px 10px rgba(214, 64, 63, 0.28);
 }
 button:focus-visible {
   outline: none;
@@ -122,6 +124,8 @@ button.secondary {
 button.secondary:hover:not(:disabled) {
   background: var(--surface-2);
   border-color: #a9b5c7;
+  filter: none;
+  box-shadow: var(--shadow-sm);
 }
 button.link {
   background: none;
@@ -132,6 +136,8 @@ button.link {
 }
 button.link:hover:not(:disabled) {
   background: none;
+  filter: none;
+  box-shadow: none;
   text-decoration: underline;
 }
 button.link.danger {
@@ -178,10 +184,21 @@ label.check {
 /* Accesso: sfondo scuro con le "fibre" e scheda al centro */
 .centered:has(> .login) {
   background:
-    radial-gradient(1200px 600px at 85% -10%, rgba(240, 100, 24, 0.28), transparent 60%),
-    radial-gradient(900px 500px at -10% 110%, rgba(31, 95, 214, 0.35), transparent 60%),
-    linear-gradient(160deg, #0d1628 0%, #14223f 100%);
+    radial-gradient(1100px 560px at 88% -12%, rgba(229, 86, 47, 0.26), transparent 60%),
+    radial-gradient(900px 500px at -10% 112%, rgba(40, 90, 150, 0.4), transparent 60%),
+    #091d31;
   padding: 24px 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 28px;
+}
+.centered:has(> .login)::before {
+  content: '';
+  width: 190px;
+  height: 45px;
+  background: url('./assets/alconn-logo.png') center / contain no-repeat;
 }
 .login {
   width: 360px;
@@ -189,21 +206,13 @@ label.check {
   box-shadow: var(--shadow-lg);
   border: none;
 }
-.login h1 {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 18px;
+.login {
+  border-top: 4px solid transparent;
+  border-image: var(--accent-gradient) 1;
+  border-image-slice: 1 0 0 0;
 }
-.login h1::before {
-  content: '';
-  flex: none;
-  width: 28px;
-  height: 28px;
-  border-radius: 8px;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M4 18c4-1 6-5 8-9s4-6 8-6'/%3E%3Ccircle cx='20' cy='3' r='0.6' fill='white'/%3E%3Cpath d='M4 12c3 0 5-2 7-4' opacity='.6'/%3E%3C/svg%3E")
-      center / 18px no-repeat,
-    linear-gradient(135deg, #ff8a3d, var(--accent));
+.login h1 {
+  margin-bottom: 18px;
 }
 .login button {
   width: 100%;
@@ -221,7 +230,7 @@ label.check {
   min-height: 52px;
   background: var(--header-bg);
   color: var(--header-text);
-  border-bottom: 1px solid #0a1120;
+  border-bottom: 1px solid #06131f;
   position: relative;
   z-index: 7;
 }
@@ -238,17 +247,24 @@ label.check {
 .brand:hover {
   color: #fff;
 }
-.brand-mark {
-  flex: none;
-  width: 26px;
-  height: 26px;
-  border-radius: 7px;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M4 18c4-1 6-5 8-9s4-6 8-6'/%3E%3Ccircle cx='20' cy='3' r='0.6' fill='white'/%3E%3Cpath d='M4 12c3 0 5-2 7-4' opacity='.6'/%3E%3C/svg%3E")
-      center / 16px no-repeat,
-    linear-gradient(135deg, #ff8a3d, var(--accent));
+.brand {
+  gap: 12px;
 }
-.brand-sub {
-  font-weight: 500;
+.brand-logo {
+  height: 22px;
+  width: auto;
+  display: block;
+}
+.brand-mark {
+  display: none;
+  height: 26px;
+  width: 26px;
+}
+.brand-text {
+  padding-left: 12px;
+  border-left: 1px solid rgba(255, 255, 255, 0.16);
+  font-weight: 600;
+  font-size: 14px;
   color: var(--header-muted);
 }
 .header-middle {
@@ -305,7 +321,7 @@ label.check {
   width: 26px;
   height: 26px;
   border-radius: 50%;
-  background: #2a3a5c;
+  background: var(--accent-gradient);
   color: #fff;
   font-size: 11px;
   font-weight: 700;
@@ -545,6 +561,8 @@ button.tool {
   box-shadow: none;
 }
 button.tool:hover:not(:disabled) {
+  filter: none;
+  box-shadow: none;
   background: var(--surface-2);
   border-color: var(--border-strong);
 }
@@ -553,7 +571,7 @@ button.tool.active:hover:not(:disabled) {
   border-color: var(--primary);
   box-shadow: inset 0 0 0 1px var(--primary);
   background: var(--primary-soft);
-  color: #123f94;
+  color: var(--primary-hover);
 }
 .toolbar > button.tool {
   width: 100%;
@@ -1213,8 +1231,12 @@ table.splices td.actions {
 }
 
 @media (max-width: 520px) {
-  .brand-text {
+  .brand-text,
+  .brand-logo {
     display: none;
+  }
+  .brand-mark {
+    display: block;
   }
   .header-middle {
     margin-left: 4px;
@@ -1495,8 +1517,9 @@ button.danger:not(.link) {
   color: #fff;
 }
 button.danger:not(.link):hover:not(:disabled) {
-  background: #a3281a;
-  border-color: #a3281a;
+  background: #941f18;
+  border-color: #941f18;
+  filter: none;
 }
 button.danger:not(.link):disabled {
   opacity: 0.5;
@@ -1895,10 +1918,20 @@ button.danger:not(.link):disabled {
   border-radius: 0;
   box-shadow: none;
   padding: 0;
-  background-color: var(--surface);
+  background: var(--surface);
+  filter: none;
 }
 .maplibregl-ctrl-group button:hover:not(:disabled) {
-  background-color: var(--surface-2);
+  background: var(--surface-2);
+}
+.maplibregl-popup-close-button,
+.maplibregl-popup-close-button:hover:not(:disabled) {
+  background: none;
+  border: none;
+  box-shadow: none;
+  color: var(--muted);
+  filter: none;
+  padding: 0 6px;
 }
 .maplibregl-ctrl-scale {
   border-radius: 0 0 4px 4px;

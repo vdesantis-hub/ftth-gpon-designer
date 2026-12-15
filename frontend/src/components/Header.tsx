@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
+import logo from '../assets/alconn-logo.png'
+import mark from '../assets/alconn-mark.png'
 import { useAuth } from '../auth'
 
 export default function Header({ children }: { children?: ReactNode }) {
@@ -7,10 +9,9 @@ export default function Header({ children }: { children?: ReactNode }) {
   return (
     <header className="header">
       <Link to="/" className="brand">
-        <span className="brand-mark" aria-hidden="true" />
-        <span className="brand-text">
-          FTTH GPON <span className="brand-sub">Designer</span>
-        </span>
+        <img className="brand-logo" src={logo} alt="Alconn" />
+        <img className="brand-mark" src={mark} alt="Alconn" />
+        <span className="brand-text">FTTH GPON Designer</span>
       </Link>
       <div className="header-middle">{children}</div>
       <Link to="/manuale" className="header-link" title="Manuale d'uso">
