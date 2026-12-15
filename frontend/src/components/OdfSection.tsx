@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { api, ODF_CAPACITIES, type OdfCapacity, type OdfInfo, type OdfPortRef, type SplicePlan } from '../api'
 import { FiberLabel } from './SpliceDialog'
+import { HelpLink } from '../help'
 
 /** Una fibra si attesta sull'ODF se in questo nodo non è giuntata né già su un ODF. */
 const ATTESTABILE = new Set(['libera', 'splitter', 'percorso'])
@@ -20,7 +21,9 @@ export default function OdfSection({ projectId, nodeId, plan, busy, run }: Props
 
   return (
     <section className="odf-section">
-      <h3>ODF</h3>
+      <h3>
+        ODF <HelpLink section="giunzioni" />
+      </h3>
       {plan.odfs.length === 0 && <p className="muted small">Nessun ODF in questo nodo.</p>}
       {plan.odfs.map((o) => (
         <OdfPanel key={o.id} odf={o} projectId={projectId} plan={plan} busy={busy} run={run} />

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api, type ChangeSet, type HistoryTable } from '../api'
 import { describeChange } from '../history'
+import { HelpLink } from '../help'
 
 const when = (at: string) =>
   new Date(at.endsWith('Z') || at.includes('+') ? at : `${at}Z`).toLocaleString('it-IT', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
@@ -61,7 +62,9 @@ export default function HistoryDialog({ projectId, filter, canUndoOthers, userEm
   return (
     <div className="backdrop" onClick={onClose}>
       <div className="card dialog history-dialog" onClick={(e) => e.stopPropagation()}>
-        <h2>Storico modifiche{filter ? ` di ${filter.label}` : ''}</h2>
+        <h2>
+          Storico modifiche{filter ? ` di ${filter.label}` : ''} <HelpLink section="annulla" />
+        </h2>
         {error && <p className="error">{error}</p>}
         {!items ? (
           <p className="muted">Caricamento…</p>

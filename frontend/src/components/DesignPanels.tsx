@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { api, type ExportFormat, type PdfBackground } from '../api'
 import { BUDGET_COLORS, formatDb, type Budget, type Checks, type DesignRules, type Issue } from '../network'
+import { HelpLink } from '../help'
 
 export function BudgetTable({ budget }: { budget: Budget }) {
   const rows: [string, number][] = [
@@ -49,7 +50,8 @@ export function ChecksPanel({ checks, onFocus }: ChecksProps) {
   return (
     <div className="checks">
       <h3>
-        Controlli · <span className="err">{checks.errors} errori</span> · <span className="warn">{checks.warnings} avvisi</span>
+        Controlli · <span className="err">{checks.errors} errori</span> · <span className="warn">{checks.warnings} avvisi</span>{' '}
+        <HelpLink section="problemi" label="Istruzioni: problemi frequenti" />
       </h3>
       {checks.issues.length === 0 && <p className="ok small">Nessun problema rilevato.</p>}
       <ul>
@@ -111,7 +113,9 @@ export function RulesDialog({ projectId, onClose, onSaved }: { projectId: number
   return (
     <div className="backdrop" onClick={onClose}>
       <form className="card dialog" onClick={(e) => e.stopPropagation()} onSubmit={submit}>
-        <h2>Regole di progetto</h2>
+        <h2>
+          Regole di progetto <HelpLink section="budget" />
+        </h2>
         {!rules && !error && <p className="muted">Caricamento…</p>}
         {rules && (
           <>
@@ -204,7 +208,9 @@ export function ExportSection({ projectId, onDocArea, onDocAll }: { projectId: n
 
   return (
     <div className="export">
-      <h3>Documentazione</h3>
+      <h3>
+        Documentazione <HelpLink section="stampa" />
+      </h3>
       <div className="export-doc">
         <button onClick={onDocArea} title="Disegna sulla mappa l'area da stampare">
           Stampa documentazione di un'area

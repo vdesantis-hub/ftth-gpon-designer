@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { api, type ImportResult, type ReferenceLayer, type WfsLayer, type WfsServer } from '../api'
+import { HelpLink } from '../help'
 
 interface Props {
   projectId: number
@@ -87,7 +88,9 @@ export default function WfsDialog({ projectId, getView, onClose, onLayer, onBuil
   return (
     <div className="backdrop" onClick={onClose}>
       <form className="card dialog" onClick={(e) => e.stopPropagation()} onSubmit={submit}>
-        <h2>Scarica da servizio WFS</h2>
+        <h2>
+          Scarica da servizio WFS <HelpLink section="mappa" />
+        </h2>
         <p className="muted">
           Scarica gli elementi dello strato scelto nell'area visibile della mappa. Avvicina la mappa sulla zona che ti
           serve prima di scaricare.

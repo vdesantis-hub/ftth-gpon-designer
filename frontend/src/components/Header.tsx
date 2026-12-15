@@ -3,9 +3,11 @@ import { Link } from 'react-router-dom'
 import logo from '../assets/alconn-logo.png'
 import mark from '../assets/alconn-mark.png'
 import { useAuth } from '../auth'
+import { useHelp } from '../help'
 
 export default function Header({ children }: { children?: ReactNode }) {
   const { user, logout, can } = useAuth()
+  const { openHelp } = useHelp()
   return (
     <header className="header">
       <Link to="/" className="brand">
@@ -14,10 +16,10 @@ export default function Header({ children }: { children?: ReactNode }) {
         <span className="brand-text">FTTH GPON Designer</span>
       </Link>
       <div className="header-middle">{children}</div>
-      <Link to="/manuale" className="header-link" title="Manuale d'uso">
-        <span className="manual-label">Manuale</span>
-        <span className="manual-icon" aria-hidden="true">?</span>
-      </Link>
+      <button className="help-button" onClick={() => openHelp()} title="Istruzioni per l'uso (F1)">
+        <span className="help-button-icon" aria-hidden="true">?</span>
+        <span className="help-button-label">Istruzioni</span>
+      </button>
       {can('utenti') && (
         <Link to="/utenti" className="header-link">
           Utenti

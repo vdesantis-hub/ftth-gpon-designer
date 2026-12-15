@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { api, type ImportResult } from '../api'
+import { HelpLink } from '../help'
 
 interface Props {
   projectId: number
@@ -42,7 +43,9 @@ export default function ImportDialog({ projectId, hasBuildings, onClose, onImpor
   return (
     <div className="backdrop" onClick={onClose}>
       <form className="card dialog" onClick={(e) => e.stopPropagation()} onSubmit={submit}>
-        <h2>Importa civici o edifici</h2>
+        <h2>
+          Importa civici o edifici <HelpLink section="import" />
+        </h2>
         <p className="muted">
           GeoJSON, GeoPackage, KML o shapefile compresso in .zip. I poligoni diventano sagome con un punto interno; il
           sistema di riferimento viene convertito in automatico.
