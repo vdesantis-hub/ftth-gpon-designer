@@ -239,6 +239,7 @@ export const SECTIONS: Section[] = [
         <li>
           <b>ODF</b> da 12 a 144 porte: <b>Collega tutto il cavo</b> attesta le fibre in ordine, <b>Collega la fibra</b> una sola.
           Le <b>bretelle</b> uniscono due porte di ODF dello stesso nodo.
+                  Il nome (o la posizione) dell'ODF si scrive quando lo aggiungi e si cambia con <b>✎ Dai un nome</b> / <b>✎ Rinomina</b>.
         </li>
         <li>Il piano di giunzione del nodo si scarica in Excel. Ogni cartella ha anche le sue foto.</li>
         <li>
