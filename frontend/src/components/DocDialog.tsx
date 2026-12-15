@@ -13,7 +13,7 @@ const SECTIONS: { id: DocSection; label: string }[] = [
   { id: 'controlli', label: 'Controlli (errori e avvisi)' },
 ]
 
-const BACKGROUNDS: Record<PdfBackground, string> = { mappa: 'Mappa OpenStreetMap', google: 'Satellite Google', google_ibrido: 'Ibrido Google (satellite con strade e nomi)', ortofoto: 'Ortofoto', nessuno: 'Nessuno' }
+const BACKGROUNDS: Record<PdfBackground, string> = { mappa: 'Mappa OpenStreetMap', google: 'Satellite Google', google_ibrido: 'Ibrido Google (satellite con strade e nomi)', esri: 'Satellite Esri', esri_ibrido: 'Ibrido Esri (satellite con strade e nomi)', ortofoto: 'Ortofoto', nessuno: 'Nessuno' }
 
 function loadHeader(projectName: string): DocHeader {
   const empty: DocHeader = { azienda: '', titolo: '', sottotitolo: '', redatto_da: '', revisione: '', note: '', logo: null }

@@ -30,6 +30,8 @@ class Settings(BaseSettings):
     tile_cache_dir: str = "/tmp/ftth-tiles"
     # Satellite di Google (Map Tiles API): chiave con la API abilitata; vuota = non disponibile.
     google_maps_api_key: str = ""
+    # Satellite di Esri (ArcGIS Location Platform): chiave API con i permessi per le mappe di base; vuota = non disponibile.
+    esri_api_key: str = ""
     tile_timeout_s: float = 8
     # Servizi WFS da cui scaricare strati: "Nome|url; Nome|url". Solo questi sono raggiungibili.
     wfs_servers: str = "Geoportale Roma Capitale|https://geoportale.comune.roma.it/geoserver/ows"

@@ -13,11 +13,19 @@ from app.db import get_db
 from app.models import Building, User
 from app.routers.projects import get_project_or_404
 from app.security import get_current_user
-from app.services import geocode, google_tiles
+from app.services import esri_tiles, geocode, google_tiles
 
 router = APIRouter(prefix="/api/maps", tags=["maps"])
 log = logging.getLogger(__name__)
-_last_google_error = ""
+_last_error = ""
+
+
+def _log_once(message: str) -> None:
+    """Motivo dell'errore nel log del server, una volta per messaggio diverso e non per ogni tessera."""
+    global _last_error
+    if message != _last_error:
+        _last_error = message
+        log.warning(message)
 
 
 def _key() -> str:
@@ -30,7 +38,23 @@ def _key() -> str:
 @router.get("/options")
 def map_options(_: User = Depends(get_current_user)) -> dict:
     settings = get_settings()
-    return {"google": bool(settings.google_maps_api_key), "roads": bool(settings.router_url)}
+    return {"google": bool(settings.google_maps_api_key), "esri": bool(settings.esri_api_key), "roads": bool(settings.router_url)}
+
+
+@router.get("/esri/{style}/{z}/{x}/{y}")
+def esri_tile(style: Literal["satellite", "ibrido"], z: int, x: int, y: int, _: User = Depends(get_current_user)) -> Response:
+    key = get_settings().esri_api_key
+    if not key:
+        raise HTTPException(404, "Satellite Esri non configurato: imposta ESRI_API_KEY sul server")
+    if not (0 <= z <= 22 and 0 <= x < 2**z and 0 <= y < 2**z):
+        raise HTTPException(404, "Tessera inesistente")
+    try:
+        content, media = esri_tiles.tile(key, z, x, y, style, timeout=get_settings().tile_timeout_s)
+    except esri_tiles.EsriTilesError as exc:
+        _log_once(f"Satellite Esri non disponibile: {exc}")
+        raise HTTPException(502, str(exc)) from exc
+    # Il browser le tiene un giorno; il server non le salva.
+    return Response(content, media_type=media, headers={"Cache-Control": "private, max-age=86400"})
 
 
 @router.get("/google/{style}/{z}/{x}/{y}")
@@ -41,11 +65,7 @@ def google_tile(style: Literal["satellite", "ibrido"], z: int, x: int, y: int, _
         content, headers = google_tiles.tile(_key(), z, x, y, style)
     except google_tiles.GoogleTilesError as exc:
         google_tiles.reset_session()
-        # Il motivo nel log del server (una volta per messaggio diverso, non per ogni tessera).
-        global _last_google_error
-        if str(exc) != _last_google_error:
-            _last_google_error = str(exc)
-            log.warning("Satellite Google non disponibile: %s", exc)
+        _log_once(f"Satellite Google non disponibile: {exc}")
         raise HTTPException(502, str(exc)) from exc
     # Si inoltrano le indicazioni di cache di Google, senza conservare le tessere sul server.
     keep = {k: v for k, v in headers.items() if k.lower() in ("cache-control", "etag", "expires", "last-modified")}

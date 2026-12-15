@@ -27,14 +27,14 @@ from app.routers.splices import ODF_HEADERS
 from app.schemas import DocRequest
 from app.security import get_current_user
 from app.services import export
-from app.services import google_tiles
+from app.services import esri_tiles, google_tiles
 from app.services.basemap import build_basemap, choose_zoom
 from app.services.design import project_rules
 
 router = APIRouter(prefix="/api/projects/{project_id}", tags=["export"])
 
 ExportFormat = Literal["gpkg", "shp", "geojson", "kml", "dxf", "pdf"]
-Background = Literal["mappa", "google", "google_ibrido", "ortofoto", "nessuno"]
+Background = Literal["mappa", "google", "google_ibrido", "esri", "esri_ibrido", "ortofoto", "nessuno"]
 
 MEDIA = {
     "gpkg": ("application/geopackage+sqlite3", "gpkg"),
@@ -88,6 +88,8 @@ def background_options() -> list[str]:
     options = ["mappa"]
     if settings.google_maps_api_key:
         options += ["google", "google_ibrido"]
+    if settings.esri_api_key:
+        options += ["esri", "esri_ibrido"]
     if settings.ortho_tiles_url:
         options.append("ortofoto")
     return [*options, "nessuno"]
@@ -113,6 +115,13 @@ def _basemap(sfondo: str):
                                  timeout=settings.tile_timeout_s, cache_dir=None, fetch=google_tiles.fetch_tile)
 
         return google_basemap
+    if sfondo in ("esri", "esri_ibrido"):
+        if not settings.esri_api_key:
+            raise HTTPException(422, "Satellite Esri non configurato sul server (ESRI_API_KEY).")
+        style = "ibrido" if sfondo == "esri_ibrido" else "satellite"
+        # Niente cache su disco: le tessere si chiedono a Esri a ogni tavola.
+        return partial(build_basemap, template="{z}/{x}/{y}", attribution=esri_tiles.ATTRIBUTION, timeout=settings.tile_timeout_s,
+                       cache_dir=None, fetch=esri_tiles.fetch_for_basemap(settings.esri_api_key, style))
     if sfondo == "ortofoto":
         if not settings.ortho_tiles_url:
             raise HTTPException(422, "Nessuna ortofoto configurata sul server (ORTHO_TILES_URL).")
