@@ -62,7 +62,8 @@ export default function NodePreview({ projectId, node, splitters, x, y, width, h
     body = <div className="node-preview-muted">{failed === key ? 'Contenuto non disponibile.' : 'Caricamento…'}</div>
   } else {
     const { odfs, trays, cables, patches } = current
-    const empty = !odfs.length && !own.length && !trays.length
+    const closures = current.closures ?? []
+    const empty = !odfs.length && !own.length && !trays.length && !closures.length
     body = (
       <>
         {odfs.length > 0 && (
@@ -100,15 +101,40 @@ export default function NodePreview({ projectId, node, splitters, x, y, width, h
             </ul>
           </section>
         )}
-        {trays.length > 0 && (
+        {closures.map((c) => {
+          const inside = trays.filter((t) => t.closure_id === c.id)
+          return (
+            <section key={`m${c.id}`}>
+              <h4>
+                Muffola {c.number}
+                {c.name ? ` «${c.name}»` : ''}
+              </h4>
+              {c.model && <div className="node-preview-muted">{c.model}</div>}
+              {inside.length === 0 ? (
+                <div className="node-preview-muted">Nessuna cartella.</div>
+              ) : (
+                <ul>
+                  {inside.map((t) => (
+                    <li key={t.id}>
+                      Cartella {t.number}: {t.used}/{t.capacity} giunti
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          )
+        })}
+        {trays.some((t) => t.closure_id === null) && (
           <section>
             <h4>Cartelle di giunzione</h4>
             <ul>
-              {trays.map((t) => (
-                <li key={t.id}>
-                  Cartella {t.number}: {t.used}/{t.capacity} giunti
-                </li>
-              ))}
+              {trays
+                .filter((t) => t.closure_id === null)
+                .map((t) => (
+                  <li key={t.id}>
+                    Cartella {t.number}: {t.used}/{t.capacity} giunti
+                  </li>
+                ))}
             </ul>
           </section>
         )}
@@ -127,7 +153,7 @@ export default function NodePreview({ projectId, node, splitters, x, y, width, h
             </ul>
           </section>
         )}
-        {empty && <div className="node-preview-muted">Nessun ODF, splitter o cartella di giunzione.</div>}
+        {empty && <div className="node-preview-muted">Nessuna muffola, ODF, splitter o cartella di giunzione.</div>}
       </>
     )
   }

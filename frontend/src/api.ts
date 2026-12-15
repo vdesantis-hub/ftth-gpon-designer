@@ -317,10 +317,19 @@ export const api = {
   exportProject: (projectId: number, format: ExportFormat, background: PdfBackground = 'mappa') =>
     download(`/api/projects/${projectId}/export/${format}?sfondo=${background}`, `progetto.${format}`),
   splicePlan: (projectId: number, nodeId: number) => request<SplicePlan>(`/projects/${projectId}/nodes/${nodeId}/splices`),
-  addTray: (projectId: number, nodeId: number, capacity: TrayCapacity) =>
-    request<SplicePlan>(`/projects/${projectId}/nodes/${nodeId}/trays`, { method: 'POST', body: JSON.stringify({ capacity }) }),
-  updateTray: (projectId: number, trayId: number, capacity: TrayCapacity) =>
-    request<SplicePlan>(`/projects/${projectId}/splice-trays/${trayId}`, { method: 'PATCH', body: JSON.stringify({ capacity }) }),
+  addTray: (projectId: number, nodeId: number, capacity: TrayCapacity, closureId?: number | null) =>
+    request<SplicePlan>(`/projects/${projectId}/nodes/${nodeId}/trays`, {
+      method: 'POST',
+      body: JSON.stringify(closureId === undefined ? { capacity } : { capacity, closure_id: closureId }),
+    }),
+  updateTray: (projectId: number, trayId: number, changes: { capacity?: TrayCapacity; closure_id?: number | null }) =>
+    request<SplicePlan>(`/projects/${projectId}/splice-trays/${trayId}`, { method: 'PATCH', body: JSON.stringify(changes) }),
+  addClosure: (projectId: number, nodeId: number, body: NewClosure) =>
+    request<SplicePlan>(`/projects/${projectId}/nodes/${nodeId}/closures`, { method: 'POST', body: JSON.stringify(body) }),
+  updateClosure: (projectId: number, closureId: number, changes: Partial<Omit<ClosureInfo, 'id' | 'number' | 'trays'>>) =>
+    request<SplicePlan>(`/projects/${projectId}/closures/${closureId}`, { method: 'PATCH', body: JSON.stringify(changes) }),
+  deleteClosure: (projectId: number, closureId: number) =>
+    request<SplicePlan>(`/projects/${projectId}/closures/${closureId}`, { method: 'DELETE' }),
   deleteTray: (projectId: number, trayId: number) =>
     request<SplicePlan>(`/projects/${projectId}/splice-trays/${trayId}`, { method: 'DELETE' }),
   addSplice: (projectId: number, nodeId: number, body: NewSplice) =>
@@ -420,6 +429,8 @@ export interface SpliceInfo {
   id: number
   tray_id: number | null
   tray_number: number | null
+  /** "Muffola 1 · cartella 2" oppure "Cartella 2". */
+  tray_label: string | null
   position: number | null
   kind: 'auto' | 'manuale'
   notes: string | null
@@ -469,12 +480,47 @@ export interface PlaceResult {
   kind: 'progetto' | 'via' | 'civico' | 'luogo'
 }
 
+/** Muffola messa dentro un nodo (pozzetto, palo...). */
+export interface ClosureInfo {
+  id: number
+  number: number
+  name: string | null
+  model: string | null
+  max_trays: number | null
+  notes: string | null
+  /** Cartelle che contiene. */
+  trays: number
+}
+
+export interface NewClosure {
+  name?: string | null
+  model?: string | null
+  max_trays?: number | null
+  notes?: string | null
+  trays?: number
+  tray_capacity?: TrayCapacity
+}
+
+export interface TrayInfo {
+  id: number
+  number: number
+  capacity: TrayCapacity
+  used: number
+  closure_id: number | null
+  closure_number: number | null
+  label: string
+}
+
 export interface SplicePlan {
   node_id: number
   node_code: string | null
   odfs: OdfInfo[]
   patches: OdfPatch[]
-  trays: { id: number; number: number; capacity: TrayCapacity; used: number }[]
+  node_kind: string
+  /** Si possono mettere muffole dentro il nodo (pozzetto, palo, armadio, PTE, POP). */
+  can_have_closures: boolean
+  closures: ClosureInfo[]
+  trays: TrayInfo[]
   splices: SpliceInfo[]
   cables: {
     id: number

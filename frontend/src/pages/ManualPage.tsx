@@ -186,6 +186,13 @@ const SECTIONS: Section[] = [
           si creano da sole nella prima posizione libera.
         </li>
         <li>
+          <b>Muffola in un pozzetto</b> (o in un palo, un armadio, un PTE, un POP): nella scheda del nodo <b>+ Metti una muffola</b>{' '}
+          ne mette una con una cartella da 12; dalla finestra <b>+ Muffola</b> ne aggiunge altre con nome, modello, numero massimo
+          di cartelle e note. Ogni muffola ha le sue cartelle, numerate da 1 (nel piano Excel «M1·C2» = muffola 1, cartella 2), e
+          una cartella si può spostare da una muffola all'altra. Sulla mappa il nodo ha un anello verde. Con la muffola, nel
+          pozzetto o nel palo si possono mettere anche gli splitter.
+        </li>
+        <li>
           <b>Giunzioni a mano</b>: scegli fibra e cavo da unire, per esempio per fibre passanti o di scorta. Colori delle fibre
           secondo TIA/EIA-598.
         </li>

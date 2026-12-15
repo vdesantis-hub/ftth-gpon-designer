@@ -250,14 +250,29 @@ class LinkFiber(Base):
     link: Mapped[Link] = relationship(back_populates="fibers")
 
 
+class Closure(Base):
+    """Muffola messa dentro un nodo che non lo è già (pozzetto, palo, armadio...): contiene cartelle di giunzione."""
+
+    __tablename__ = "closures"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    node_id: Mapped[int] = mapped_column(ForeignKey("nodes.id", ondelete="CASCADE"), index=True)
+    number: Mapped[int]  # numerazione nel nodo: 1, 2, 3...
+    name: Mapped[str | None] = mapped_column(String(64))
+    model: Mapped[str | None] = mapped_column(String(64))  # marca/modello, facoltativo
+    max_trays: Mapped[int | None]  # cartelle che può contenere, facoltativo
+    notes: Mapped[str | None] = mapped_column(String(500))
+
+
 class SpliceTray(Base):
-    """Cartella di giunzione in un nodo (muffola, armadio, PTE, POP)."""
+    """Cartella di giunzione in un nodo (muffola, armadio, PTE, POP), eventualmente dentro una muffola del nodo."""
 
     __tablename__ = "splice_trays"
 
     id: Mapped[int] = mapped_column(primary_key=True)
     node_id: Mapped[int] = mapped_column(ForeignKey("nodes.id", ondelete="CASCADE"), index=True)
-    number: Mapped[int]  # numerazione nella muffola: 1, 2, 3...
+    closure_id: Mapped[int | None] = mapped_column(ForeignKey("closures.id", ondelete="CASCADE"), index=True)
+    number: Mapped[int]  # numerazione nella muffola (o nel nodo, se senza muffola): 1, 2, 3...
     capacity: Mapped[int]  # 6, 12 o 24 giunti
 
 
@@ -354,6 +369,7 @@ TRACKED_TABLES: dict[str, tuple[str, ...]] = {
     "links": ("id",),
     "link_fibers": ("link_id", "seq"),
     "buildings": ("id",),
+    "closures": ("id",),
     "splice_trays": ("id",),
     "splices": ("id",),
     "odfs": ("id",),

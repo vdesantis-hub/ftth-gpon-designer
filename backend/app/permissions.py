@@ -1,7 +1,7 @@
 """Ruoli e permessi. Il server controlla ogni richiesta in base a metodo e indirizzo.
 
 - lettura: vedere progetti e mappe, stampare la documentazione, esportare
-- giunzioni: cartelle, giunzioni e ODF nei nodi, note dei nodi, stato di nodi, tratte e cavi, guasti e interventi, foto e allegati
+- giunzioni: muffole, cartelle, giunzioni e ODF nei nodi, note dei nodi, stato di nodi, tratte e cavi, guasti e interventi, foto e allegati
 - disegno: creare, modificare ed eliminare progetti, rete, cavi, splitter, edifici, regole
 - utenti: gestire gli utenti e leggere il registro
 """
@@ -28,9 +28,9 @@ _P = r"/api/projects/\d+"
 # Richieste di scrittura consentite con un permesso minore di "disegno".
 _WRITE_RULES: list[tuple[str, re.Pattern[str], str]] = [
     ("POST", re.compile(rf"^{_P}/documentazione$"), "lettura"),
-    ("POST", re.compile(rf"^{_P}/nodes/\d+/(trays|splices)$"), "giunzioni"),
-    ("PATCH", re.compile(rf"^{_P}/(splice-trays|splices)/\d+$"), "giunzioni"),
-    ("DELETE", re.compile(rf"^{_P}/(splice-trays|splices)/\d+$"), "giunzioni"),
+    ("POST", re.compile(rf"^{_P}/nodes/\d+/(trays|splices|closures)$"), "giunzioni"),
+    ("PATCH", re.compile(rf"^{_P}/(splice-trays|splices|closures)/\d+$"), "giunzioni"),
+    ("DELETE", re.compile(rf"^{_P}/(splice-trays|splices|closures)/\d+$"), "giunzioni"),
     ("POST", re.compile(rf"^{_P}/nodes/\d+/(odfs|odf-patches)$"), "giunzioni"),
     ("POST", re.compile(rf"^{_P}/odfs/\d+/(ports|connect)$"), "giunzioni"),
     ("PATCH", re.compile(rf"^{_P}/odfs/\d+$"), "giunzioni"),

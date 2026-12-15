@@ -72,6 +72,8 @@ export interface NodeProps {
   notes: string | null
   status: ElementStatus
   attributes: Record<string, unknown>
+  /** Muffole messe dentro il nodo (pozzetto, palo...). */
+  closures?: number
 }
 
 export interface RouteProps {

@@ -293,6 +293,32 @@ TrayCapacity = Literal[6, 12, 24]
 
 class TrayIn(BaseModel):
     capacity: TrayCapacity = 12
+    # Muffola del nodo in cui mettere la cartella. Omessa: nell'ultima muffola con posto, se il nodo ne ha.
+    closure_id: int | None = None
+
+
+class TrayUpdate(BaseModel):
+    capacity: TrayCapacity | None = None
+    # Sposta la cartella in un'altra muffola del nodo (null = fuori dalle muffole).
+    closure_id: int | None = None
+
+
+class ClosureIn(BaseModel):
+    """Muffola da mettere in un nodo, con le cartelle iniziali."""
+
+    name: str | None = Field(default=None, max_length=64)
+    model: str | None = Field(default=None, max_length=64)
+    max_trays: int | None = Field(default=None, ge=1, le=100)
+    notes: str | None = Field(default=None, max_length=500)
+    trays: int = Field(default=0, ge=0, le=100)
+    tray_capacity: TrayCapacity = 12
+
+
+class ClosureUpdate(BaseModel):
+    name: str | None = Field(default=None, max_length=64)
+    model: str | None = Field(default=None, max_length=64)
+    max_trays: int | None = Field(default=None, ge=1, le=100)
+    notes: str | None = Field(default=None, max_length=500)
 
 
 class FiberEnd(BaseModel):

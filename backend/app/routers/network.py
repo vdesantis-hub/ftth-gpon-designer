@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.config import get_settings
 from app.db import get_db
-from app.models import SRID, Cable, CableRoute, Duct, Node, Route, User
+from app.models import SRID, Cable, CableRoute, Closure, Duct, Node, Route, User
 from app.routers.projects import get_project_or_404
 from app.schemas import (
     DuctOut,
@@ -45,7 +45,11 @@ CODE_PREFIX = {"pop": "POP", "armadio": "ARM", "muffola": "MUF", "pte": "PTE", "
 # --- serializzazione -------------------------------------------------------
 
 
-def _node_feature(node: Node, geojson: str) -> dict:
+def _closure_count(db: Session, node_id: int) -> int:
+    return db.scalar(select(func.count(Closure.id)).where(Closure.node_id == node_id)) or 0
+
+
+def _node_feature(node: Node, geojson: str, closures: int = 0) -> dict:
     return {
         "type": "Feature",
         "id": node.id,
@@ -57,6 +61,8 @@ def _node_feature(node: Node, geojson: str) -> dict:
             "notes": node.notes,
             "attributes": node.attributes,
             "status": node.status,
+            # Muffole messe dentro il nodo (pozzetto, palo...): in mappa il nodo si vede con l'anello della muffola.
+            "closures": closures,
         },
     }
 
@@ -147,8 +153,16 @@ def get_network(project_id: int, _: User = Depends(get_current_user), db: Sessio
         .options(selectinload(Route.ducts))
         .order_by(Route.id)
     ).all()
+    closure_counts = dict(
+        db.execute(
+            select(Closure.node_id, func.count(Closure.id))
+            .join(Node, Node.id == Closure.node_id)
+            .where(Node.project_id == project_id)
+            .group_by(Closure.node_id)
+        ).all()
+    )
     return NetworkOut(
-        nodes=FeatureCollection(features=[_node_feature(n, g) for n, g in nodes]),
+        nodes=FeatureCollection(features=[_node_feature(n, g, closure_counts.get(n.id, 0)) for n, g in nodes]),
         routes=FeatureCollection(features=[_route_feature(r, g) for r, g in routes]),
     )
 
@@ -168,7 +182,7 @@ def create_node(project_id: int, data: NodeCreate, _: User = Depends(get_current
     db.flush()
     _attach_node(db, project_id, node.id)
     db.commit()
-    return _node_feature(*_load_node(db, project_id, node.id))
+    return _node_feature(*_load_node(db, project_id, node.id), _closure_count(db, node.id))
 
 
 @router.patch("/nodes/{node_id}")
@@ -199,7 +213,7 @@ def update_node(
         db.flush()
         _attach_node(db, project_id, node_id)
     db.commit()
-    return _node_feature(*_load_node(db, project_id, node_id))
+    return _node_feature(*_load_node(db, project_id, node_id), _closure_count(db, node_id))
 
 
 @router.delete("/nodes/{node_id}", status_code=status.HTTP_204_NO_CONTENT)

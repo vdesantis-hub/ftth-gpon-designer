@@ -7,9 +7,11 @@ from collections import defaultdict
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import Cable, LinkFiber, Node, Odf, OdfPort, Splice, SpliceTray
+from app.models import Cable, Closure, LinkFiber, Node, Odf, OdfPort, Splice, SpliceTray
 
 TRAY_CAPACITIES = (6, 12, 24)
+# Nodi in cui si può mettere una muffola: non in una muffola (lo è già) né nell'ONT del cliente.
+CLOSURE_NODE_KINDS = ("pozzetto", "palo", "armadio", "pte", "pop")
 ODF_CAPACITIES = (12, 24, 48, 96, 144)
 FIBERS_PER_TUBE = 12
 
@@ -89,8 +91,40 @@ def _same(s: Splice, pair: tuple[End, End]) -> bool:
     return set(_ends(s)) == set(pair)
 
 
+def closures(db: Session, node_id: int) -> list[Closure]:
+    return list(db.scalars(select(Closure).where(Closure.node_id == node_id).order_by(Closure.number)))
+
+
 def trays(db: Session, node_id: int) -> list[SpliceTray]:
-    return list(db.scalars(select(SpliceTray).where(SpliceTray.node_id == node_id).order_by(SpliceTray.number)))
+    """Cartelle del nodo: prima quelle delle muffole, in ordine di muffola, poi quelle fuori da una muffola."""
+    return list(
+        db.scalars(
+            select(SpliceTray)
+            .outerjoin(Closure, Closure.id == SpliceTray.closure_id)
+            .where(SpliceTray.node_id == node_id)
+            .order_by(Closure.number.nulls_last(), SpliceTray.number)
+        )
+    )
+
+
+def tray_label(tray: SpliceTray, closure_numbers: dict[int, int], short: bool = False) -> str | int:
+    """"Muffola 1 · cartella 2" (o "M1·C2"); "Cartella 2" se la cartella non è in una muffola."""
+    if tray.closure_id is None:
+        return tray.number if short else f"Cartella {tray.number}"
+    m = closure_numbers.get(tray.closure_id, "?")
+    return f"M{m}·C{tray.number}" if short else f"Muffola {m} · cartella {tray.number}"
+
+
+def renumber_trays(db: Session, node_id: int, closure_id: int | None) -> None:
+    """Rinumera 1, 2, 3... le cartelle della muffola (o quelle del nodo fuori da una muffola)."""
+    group = [t for t in trays(db, node_id) if t.closure_id == closure_id]
+    for i, t in enumerate(group, start=1):
+        t.number = i
+    db.flush()
+
+
+def next_tray_number(db: Session, node_id: int, closure_id: int | None) -> int:
+    return max((t.number for t in trays(db, node_id) if t.closure_id == closure_id), default=0) + 1
 
 
 def node_splices(db: Session, node_id: int) -> list[Splice]:

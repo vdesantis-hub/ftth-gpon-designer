@@ -28,6 +28,9 @@ import { NODE_LABELS } from '../network'
 /** Schermo stretto (tablet in verticale, smartphone): stesso limite usato nel CSS. */
 const isSmallScreen = () => window.matchMedia('(max-width: 900px)').matches
 
+
+/** Nodi in cui si può mettere una muffola (in una muffola no: lo è già; nell'ONT nemmeno). */
+const CLOSURE_HOSTS: string[] = ['pozzetto', 'palo', 'armadio', 'pte', 'pop']
 export default function ProjectMapPage() {
   const projectId = Number(useParams().id)
   const [project, setProject] = useState<Project | null>(null)
@@ -703,13 +706,39 @@ export default function ProjectMapPage() {
                     })
                   }
                 >
+                  {CLOSURE_HOSTS.includes(selectedNode.properties.kind) && (
+                    <div className="closure-box">
+                      {(selectedNode.properties.closures ?? 0) > 0 ? (
+                        <p className="small">
+                          <span className="closure-dot" /> Contiene{' '}
+                          {selectedNode.properties.closures === 1 ? 'una muffola' : `${selectedNode.properties.closures} muffole`}.
+                        </p>
+                      ) : (
+                        canSplice && (
+                          <button
+                            className="secondary"
+                            title="Mette nel nodo una muffola con una cartella da 12 giunti; poi si apre la finestra per completarla"
+                            onClick={() =>
+                              act(async () => {
+                                await api.addClosure(projectId, selectedNode.properties.id, { trays: 1, tray_capacity: 12 })
+                                setSpliceNode(selectedNode.properties.id)
+                              }, 'Muffola messa nel nodo')
+                            }
+                          >
+                            + Metti una muffola
+                          </button>
+                        )
+                      )}
+                    </div>
+                  )}
                   <button className="secondary splice-open" onClick={() => setSpliceNode(selectedNode.properties.id)}>
-                    Cartelle, giunzioni e ODF
+                    {CLOSURE_HOSTS.includes(selectedNode.properties.kind) ? 'Muffole, cartelle, giunzioni e ODF' : 'Cartelle, giunzioni e ODF'}
                   </button>
                   <fieldset className="plain" disabled={!canDraw}>
                   <SplittersSection
                     nodeId={selectedNode.properties.id}
                     nodeKind={selectedNode.properties.kind}
+                    hasClosure={(selectedNode.properties.closures ?? 0) > 0}
                     splitters={splitters}
                     oltPorts={oltPorts}
                     onAdd={(ratio) => act(() => api.createSplitter(projectId, selectedNode.properties.id, ratio))}
