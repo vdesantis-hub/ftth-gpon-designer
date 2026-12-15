@@ -1542,7 +1542,32 @@ fieldset.plain {
 }
 .follow-roads {
   width: 100%;
-  margin-top: 8px;
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+.follow-roads .row {
+  align-items: center;
+  gap: 6px;
+  flex-wrap: nowrap;
+}
+.follow-roads-head input {
+  width: 64px;
+}
+.follow-roads-sides {
+  margin-top: 6px;
+}
+.follow-roads-sides button {
+  flex: 1;
+  padding-left: 4px;
+  padding-right: 4px;
+  white-space: nowrap;
+}
+.follow-roads-sides button.active {
+  outline: 2px solid #fab005;
+}
+.follow-roads p {
+  margin: 6px 0 0;
 }
 .split-every {
   align-items: center;

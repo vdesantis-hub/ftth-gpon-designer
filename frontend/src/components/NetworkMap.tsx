@@ -445,6 +445,22 @@ export default function NetworkMap(props: Props) {
         paint: { 'line-color': '#fab005', 'line-width': 10, 'line-opacity': 0.6 },
         layout: { 'line-cap': 'round', 'line-join': 'round' },
       })
+      // Frecce del verso della tratta selezionata: dicono quale è il lato sinistro e il destro.
+      const arrow = document.createElement('canvas')
+      arrow.width = arrow.height = 24
+      const ctx = arrow.getContext('2d')!
+      ctx.fillStyle = '#e67700'
+      ctx.strokeStyle = '#ffffff'
+      ctx.lineWidth = 2
+      ctx.beginPath()
+      ctx.moveTo(5, 4)
+      ctx.lineTo(20, 12)
+      ctx.lineTo(5, 20)
+      ctx.lineTo(9, 12)
+      ctx.closePath()
+      ctx.stroke()
+      ctx.fill()
+      m.addImage('route-arrow', ctx.getImageData(0, 0, 24, 24), { pixelRatio: 2 })
       m.addLayer({
         id: 'routes',
         type: 'line',
@@ -455,6 +471,21 @@ export default function NetworkMap(props: Props) {
           'line-dasharray': ['match', ['get', 'laying'], 'aereo', ['literal', [2, 1.5]], ['literal', [1, 0]]],
         },
         layout: { 'line-cap': 'round', 'line-join': 'round' },
+      })
+      m.addLayer({
+        id: 'routes-direction',
+        type: 'symbol',
+        source: 'routes',
+        filter: ['==', ['get', 'id'], -1],
+        layout: {
+          'symbol-placement': 'line',
+          'symbol-spacing': 60,
+          'icon-image': 'route-arrow',
+          'icon-size': 1.2,
+          'icon-allow-overlap': true,
+          'icon-ignore-placement': true,
+          'icon-rotation-alignment': 'map',
+        },
       })
       m.addLayer({
         id: 'drops',
@@ -836,6 +867,7 @@ export default function NetworkMap(props: Props) {
     const nodeId = selection?.type === 'node' ? selection.id : -1
     const routeId = selection?.type === 'route' ? selection.id : -1
     m.setFilter('routes-selected', ['==', ['get', 'id'], routeId])
+    m.setFilter('routes-direction', ['==', ['get', 'id'], routeId])
     m.setFilter('cables-selected', ['==', ['get', 'id'], selection?.type === 'cable' ? selection.id : -1])
     m.setFilter('buildings-selected', ['==', ['get', 'id'], selection?.type === 'building' ? selection.id : -1])
     m.setPaintProperty('nodes', 'circle-stroke-color', ['case', ['==', ['get', 'id'], nodeId], '#fab005', '#ffffff'])

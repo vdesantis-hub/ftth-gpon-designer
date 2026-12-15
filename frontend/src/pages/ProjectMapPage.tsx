@@ -770,7 +770,14 @@ export default function ProjectMapPage() {
                   onSave={(changes) => act(() => api.updateRoute(projectId, selectedRoute.properties.id, changes), 'Modifiche salvate')}
                   onFollowRoads={
                     roadsAvailable && canDraw
-                      ? () => act(() => api.followRoads(projectId, selectedRoute.properties.id, roads), 'Tratta agganciata al bordo della strada')
+                      ? (side, distance) => {
+                          const next = { ...roads, side, distance }
+                          setRoads(next)
+                          return act(
+                            () => api.followRoads(projectId, selectedRoute.properties.id, next),
+                            side === 'centro' ? 'Tratta riportata al centro della strada' : `Tratta agganciata al lato ${side} della strada`,
+                          )
+                        }
                       : undefined
                   }
                   onSplitEvery={
@@ -782,7 +789,7 @@ export default function ProjectMapPage() {
                           }, `Inseriti pozzetti ogni ${n} m`)
                       : undefined
                   }
-                  followRoadsLabel={roads.side === 'centro' ? 'al centro' : `${roads.side}, ${roads.distance} m`}
+                  roadDefaults={{ side: roads.side, distance: roads.distance }}
                   onDelete={() =>
                     act(async () => {
                       await api.deleteRoute(projectId, selectedRoute.properties.id)

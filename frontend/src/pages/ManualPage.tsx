@@ -142,7 +142,8 @@ const SECTIONS: Section[] = [
         </li>
         <li>
           <b>Segui le strade</b>: clicca solo inizio, svolte e fine; la tratta segue la strada a destra o a sinistra, alla distanza
-          scelta dall'asse. Per una tratta già disegnata: <b>Aggancia al bordo strada</b> nella sua scheda.
+          scelta dall'asse. Per una tratta già disegnata: nella sua scheda premi <b>◀ Lato sinistro</b>, <b>Al centro</b> o{' '}
+          <b>Lato destro ▶</b> (sinistra e destra guardando nel verso delle frecce gialle); puoi ripetere per cambiare lato.
         </li>
         <li>
           <b>Modificare il percorso</b>: seleziona la tratta e trascina i pallini bianchi; i pallini piccoli aggiungono un vertice,

@@ -45,7 +45,7 @@ export default function Toolbar({ tool, onChange, roads, onRoadsChange }: Props)
             Segui le strade
           </label>
           {(
-            <div className="row" title="Lato e distanza usati anche dal pulsante Aggancia al bordo strada">
+            <div className="row" title="Lato e distanza per le tratte che disegni">
               <select
                 value={roads.side}
                 title="Lato rispetto al verso in cui disegni"
@@ -73,7 +73,7 @@ export default function Toolbar({ tool, onChange, roads, onRoadsChange }: Props)
           {roads.follow && (
             <p className="muted small">
               Clicca i punti principali: la tratta segue le strade di OpenStreetMap, sul lato scelto rispetto al verso in cui
-              disegni. Per una tratta già disegnata: selezionala e premi Aggancia al bordo strada.
+              disegni. Per una tratta già disegnata: selezionala e scegli il lato nella sua scheda.
             </p>
           )}
         </div>
