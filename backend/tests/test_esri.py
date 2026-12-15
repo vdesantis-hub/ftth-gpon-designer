@@ -33,8 +33,10 @@ def esri(monkeypatch):
     monkeypatch.setattr(esri_tiles, "_request", fake)
     monkeypatch.setattr(get_settings(), "esri_api_key", "CHIAVE")
     esri_tiles._labels_cache.clear()
+    esri_tiles._static_failed_at = 0.0
     yield calls
     esri_tiles._labels_cache.clear()
+    esri_tiles._static_failed_at = 0.0
 
 
 def test_disabled_without_key(client, user_headers):
@@ -84,12 +86,39 @@ def test_esri_background_requires_key(client, designed):  # noqa: F811
     assert client.get(f"{designed['base']}/export/pdf?sfondo=esri", headers=designed["h"]).status_code == 422
 
 
+def test_hybrid_uses_public_labels_when_static_refused(client, user_headers, esri, monkeypatch):
+    real = esri_tiles._request
+    seen = []
+
+    def static_refused(url, key, timeout=10):
+        seen.append((url, key))
+        if "static-map-tiles" in url:
+            raise esri_tiles.EsriTilesError("Esri ha risposto 401: Token Invalid")
+        if "server.arcgisonline.com" in url:
+            layer = Image.new("RGBA", (256, 256), (0, 0, 0, 0))
+            layer.paste((255, 255, 255, 255), (100, 100, 156, 156))
+            buf = io.BytesIO()
+            layer.save(buf, "PNG")
+            return buf.getvalue(), {"Content-Type": "image/png"}
+        return real(url, key, timeout)
+
+    monkeypatch.setattr(esri_tiles, "_request", static_refused)
+    for x in (17600, 17601):
+        r = client.get(f"/api/maps/esri/ibrido/15/{x}/12000", headers=user_headers)
+        assert r.status_code == 200
+        assert Image.open(io.BytesIO(r.content)).getpixel((128, 128))[0] > 240  # nomi dagli strati pubblici
+    legacy = [(u, k) for u, k in seen if "server.arcgisonline.com" in u]
+    assert legacy and all(k is None for _, k in legacy)  # la chiave non va ai servizi pubblici
+    assert legacy[0][0].endswith("/Reference/World_Transportation/MapServer/tile/15/12000/17600")
+    assert sum("static-map-tiles" in u for u, _ in seen) == 1  # dopo il rifiuto non si riprova subito
+
+
 def test_hybrid_falls_back_to_imagery_without_labels(client, user_headers, esri, monkeypatch):
     real = esri_tiles._request
 
     def no_labels(url, key, timeout=10):
-        if "labels" in url:
-            raise esri_tiles.EsriTilesError("Esri ha risposto 401: Token Invalid")
+        if "static-map-tiles" in url or "server.arcgisonline.com" in url:
+            raise esri_tiles.EsriTilesError("Esri non raggiungibile")
         return real(url, key, timeout)
 
     monkeypatch.setattr(esri_tiles, "_request", no_labels)

@@ -113,7 +113,9 @@ chiave resta sul server: il browser chiede le tessere all'app, che le chiede a E
    **Static basemap tiles** (strade e nomi dell'ibrido). Crea la chiave e copiala subito: viene mostrata una sola volta.
 4. Nel file `.env` del server scrivi `ESRI_API_KEY=la-tua-chiave` e riavvia con `docker compose up -d`.
 
-Se le immagini non compaiono, `docker compose logs backend | grep -i esri` mostra la risposta di Esri.
+Se la chiave non può usare le tessere statiche, l'ibrido prende strade e nomi dagli strati di riferimento pubblici di
+Esri (World Transportation e World Boundaries and Places). Se le immagini non compaiono,
+`docker compose logs backend | grep -i esri` mostra la risposta di Esri.
 
 ### Satellite di Google
 

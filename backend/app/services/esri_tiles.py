@@ -13,6 +13,7 @@ import io
 import json
 import logging
 import threading
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -25,6 +26,13 @@ LABELS = (
     "https://static-map-tiles-api.arcgis.com/arcgis/rest/services/static-basemap-tiles-service/v1/"
     "arcgis/imagery/labels/static/tile/{z}/{y}/{x}"
 )
+# Ripiego per strade e nomi se la chiave non può usare le tessere statiche: strati di riferimento pubblici di Esri
+# (tessere da 256, z/y/x, senza chiave).
+LEGACY_LABELS = (
+    "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}",
+    "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}",
+)
+STATIC_RETRY_S = 600
 USER_AGENT = "FTTH-GPON-Designer/1.0"
 ATTRIBUTION = "Powered by Esri · Esri, Maxar, Earthstar Geographics, TomTom, Garmin, © OpenStreetMap contributors, GIS User Community"
 STYLES = ("satellite", "ibrido")
@@ -38,8 +46,9 @@ log = logging.getLogger("uvicorn.error.ftth.esri")
 _labels_error = ""
 
 
-def _request(url: str, key: str, timeout: float = 10) -> tuple[bytes, dict]:
-    full = f"{url}?{urllib.parse.urlencode({'token': key, **({'language': 'it'} if 'static-map-tiles' in url else {})})}"
+def _request(url: str, key: str | None, timeout: float = 10) -> tuple[bytes, dict]:
+    params = {**({"token": key} if key else {}), **({"language": "it"} if "static-map-tiles" in url else {})}
+    full = f"{url}?{urllib.parse.urlencode(params)}" if params else url
     req = urllib.request.Request(full, headers={"User-Agent": USER_AGENT})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310 (URL fissi di Esri)
@@ -79,8 +88,37 @@ def _labels_512(key: str, z: int, x: int, y: int, timeout: float) -> bytes:
     return data
 
 
+_static_failed_at = 0.0
+
+
 def labels(key: str, z: int, x: int, y: int, timeout: float = 10) -> Image.Image:
-    """Strade e nomi per la tessera XYZ da 256 px (z, x, y), con trasparenza."""
+    """Strade e nomi per la tessera XYZ da 256 px (z, x, y), con trasparenza.
+
+    Prima le tessere statiche (permesso "Static basemap tiles" della chiave); se Esri le rifiuta, per qualche minuto
+    si usano gli strati di riferimento pubblici, poi si riprova (la chiave può essere stata sistemata nel frattempo).
+    """
+    global _static_failed_at, _labels_error
+    if time.time() - _static_failed_at > STATIC_RETRY_S:
+        try:
+            return _static_labels(key, z, x, y, timeout)
+        except EsriTilesError as exc:
+            _static_failed_at = time.time()
+            if str(exc) != _labels_error:
+                _labels_error = str(exc)
+                log.warning("Strade e nomi Esri dalle tessere statiche non disponibili, uso gli strati pubblici: %s", exc)
+    return _legacy_labels(z, x, y, timeout)
+
+
+def _legacy_labels(z: int, x: int, y: int, timeout: float) -> Image.Image:
+    out = Image.new("RGBA", (256, 256), (0, 0, 0, 0))
+    for template in LEGACY_LABELS:
+        data, _ = _request(template.format(z=z, x=x, y=y), None, timeout)
+        layer = Image.open(io.BytesIO(data)).convert("RGBA")
+        out.alpha_composite(layer if layer.size == (256, 256) else layer.resize((256, 256)))
+    return out
+
+
+def _static_labels(key: str, z: int, x: int, y: int, timeout: float) -> Image.Image:
     if z == 0:
         return Image.open(io.BytesIO(_labels_512(key, 0, 0, 0, timeout))).convert("RGBA").resize((256, 256))
     big = Image.open(io.BytesIO(_labels_512(key, z - 1, x // 2, y // 2, timeout))).convert("RGBA")
@@ -101,7 +139,7 @@ def tile(key: str, z: int, x: int, y: int, style: str = "satellite", timeout: fl
     try:
         image.alpha_composite(labels(key, z, x, y, timeout))
     except EsriTilesError as exc:
-        # Senza strade e nomi (per esempio chiave senza il permesso "Static basemap tiles") si mostra almeno il satellite.
+        # Senza strade e nomi si mostra almeno il satellite.
         global _labels_error
         if str(exc) != _labels_error:
             _labels_error = str(exc)
