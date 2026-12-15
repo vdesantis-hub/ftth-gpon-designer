@@ -2375,3 +2375,7 @@ button.help-close:hover {
     display: none;
   }
 }
+.closure-head button.secondary.small {
+  padding: 3px 10px;
+  font-size: 12px;
+}

@@ -63,6 +63,8 @@ export default function ProjectMapPage() {
   const [colorBy, setColorBy] = useState<'tipo' | 'stato'>(() => (localStorage.getItem('ftth.colorBy') === 'stato' ? 'stato' : 'tipo'))
   const [docOpen, setDocOpen] = useState(false)
   const [spliceNode, setSpliceNode] = useState<number | null>(null)
+  // La finestra delle giunzioni si apre con il modulo "Nuova muffola" già pronto (da "+ Metti una muffola").
+  const [newClosureOnOpen, setNewClosureOnOpen] = useState(false)
   const [toast, setToast] = useState<{ kind: 'ok' | 'error'; text: string; id: number } | null>(null)
 
   useEffect(() => {
@@ -532,8 +534,10 @@ export default function ProjectMapPage() {
           projectId={projectId}
           nodeId={spliceNode}
           readOnly={!canSplice}
+          startNewClosure={newClosureOnOpen}
           onClose={() => {
             setSpliceNode(null)
+            setNewClosureOnOpen(false)
             reloadNetwork()
           }}
         />
@@ -717,13 +721,11 @@ export default function ProjectMapPage() {
                         canSplice && (
                           <button
                             className="secondary"
-                            title="Mette nel nodo una muffola con una cartella da 12 giunti; poi si apre la finestra per completarla"
-                            onClick={() =>
-                              act(async () => {
-                                await api.addClosure(projectId, selectedNode.properties.id, { trays: 1, tray_capacity: 12 })
-                                setSpliceNode(selectedNode.properties.id)
-                              }, 'Muffola messa nel nodo')
-                            }
+                            title="Apre la finestra per dare nome, modello e cartelle alla muffola da mettere nel nodo"
+                            onClick={() => {
+                              setNewClosureOnOpen(true)
+                              setSpliceNode(selectedNode.properties.id)
+                            }}
                           >
                             + Metti una muffola
                           </button>

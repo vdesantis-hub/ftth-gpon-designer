@@ -226,8 +226,9 @@ export const SECTIONS: Section[] = [
         </li>
         <li>
           <b>Muffola in un pozzetto</b> (o in un palo, un armadio, un PTE, un POP): nella scheda del nodo <b>+ Metti una muffola</b>{' '}
-          ne mette una con una cartella da 12; dalla finestra <b>+ Muffola</b> ne aggiunge altre con nome, modello, numero massimo
-          di cartelle e note. Ogni muffola ha le sue cartelle, numerate da 1 (nel piano Excel «M1·C2» = muffola 1, cartella 2), e
+          apre la finestra con il modulo della nuova muffola: nome, modello, numero massimo di cartelle, note e cartelle da mettere
+          subito. Dalla finestra <b>+ Muffola</b> ne aggiunge altre; <b>✎ Dai un nome</b> o <b>✎ Rinomina e dati</b> cambia nome e
+          dati di una muffola già messa. Ogni muffola ha le sue cartelle, numerate da 1 (nel piano Excel «M1·C2» = muffola 1, cartella 2), e
           una cartella si può spostare da una muffola all'altra. Sulla mappa il nodo ha un anello verde. Con la muffola, nel
           pozzetto o nel palo si possono mettere anche gli splitter.
         </li>
