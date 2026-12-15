@@ -1,5 +1,6 @@
 """Sfondi cartografici serviti dall'app (satellite e ibrido di Google) e ricerca di vie e civici."""
 
+import logging
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -15,6 +16,8 @@ from app.security import get_current_user
 from app.services import geocode, google_tiles
 
 router = APIRouter(prefix="/api/maps", tags=["maps"])
+log = logging.getLogger(__name__)
+_last_google_error = ""
 
 
 def _key() -> str:
@@ -38,6 +41,11 @@ def google_tile(style: Literal["satellite", "ibrido"], z: int, x: int, y: int, _
         content, headers = google_tiles.tile(_key(), z, x, y, style)
     except google_tiles.GoogleTilesError as exc:
         google_tiles.reset_session()
+        # Il motivo nel log del server (una volta per messaggio diverso, non per ogni tessera).
+        global _last_google_error
+        if str(exc) != _last_google_error:
+            _last_google_error = str(exc)
+            log.warning("Satellite Google non disponibile: %s", exc)
         raise HTTPException(502, str(exc)) from exc
     # Si inoltrano le indicazioni di cache di Google, senza conservare le tessere sul server.
     keep = {k: v for k, v in headers.items() if k.lower() in ("cache-control", "etag", "expires", "last-modified")}
