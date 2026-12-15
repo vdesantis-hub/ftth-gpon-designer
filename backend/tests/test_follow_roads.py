@@ -93,3 +93,20 @@ def test_existing_route_snaps_to_road_side(client, user_headers, fake_router):
     assert (p["start_node_id"], p["end_node_id"]) == (a, b)
     assert coords[0] == pytest.approx([12.50001, 41.90003]) and len(coords) >= 5
     assert coords[1][1] > 41.9 and _meters(coords[1], (coords[1][0], 41.9)) == pytest.approx(2, abs=0.2)
+
+
+def test_switch_side_of_an_already_snapped_route(client, user_headers, fake_router):
+    """Cambiare lato a una tratta già agganciata: si ripassa da pochi punti guida, non da tutti i vertici spostati."""
+    pid = client.post("/api/projects", json={"name": "Strade"}, headers=user_headers).json()["id"]
+    base = f"/api/projects/{pid}"
+    clicks = [[12.50001, 41.90003], [12.50203, 41.90098]]
+    # Tratta con molti vertici (più del limite del servizio) tutti a destra della strada.
+    dense = [clicks[0]] + [[12.5 + i * 0.00004, 41.89997] for i in range(1, 51)] + [[12.50204, 41.9 + i * 0.00004] for i in range(1, 24)] + [clicks[1]]
+    route = client.post(f"{base}/routes", json={"laying": "scavo", "coordinates": dense}, headers=user_headers).json()
+    REQUESTS.clear()
+    r = client.post(f"{base}/routes/{route['properties']['id']}/follow-roads", json={"road_offset_m": -3}, headers=user_headers)
+    assert r.status_code == 200, r.text
+    assert REQUESTS[0].count(";") + 1 <= 5
+    coords = r.json()["geometry"]["coordinates"]
+    assert coords[0] == pytest.approx(clicks[0]) and coords[-1] == pytest.approx(clicks[1])
+    assert coords[1][1] > 41.9 and _meters(coords[1], (coords[1][0], 41.9)) == pytest.approx(3, abs=0.2)
