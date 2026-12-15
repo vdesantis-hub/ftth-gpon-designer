@@ -292,14 +292,32 @@ def _along_roads(coords: list[tuple[float, float]], offset_m: float) -> list[tup
     return [coords[0], *(c for c in road if c not in (coords[0], coords[-1])), coords[-1]]
 
 
+def _guide_points(line: LineString) -> list[tuple[float, float]]:
+    """Pochi punti guida di una tratta già disegnata, per ripassarla lungo le strade.
+
+    Una tratta già agganciata ha tanti vertici, tutti spostati di lato: ripassare da ognuno supera il limite del servizio
+    e fa zig-zag tra i due lati. Si tengono gli estremi e i punti dove la linea cambia davvero direzione (più di 15 m)."""
+    to_m, to_deg = _utm(line)
+    line_m = shapely_transform(to_m, line)
+    tolerance = 15.0
+    simple = line_m.simplify(tolerance, preserve_topology=False)
+    while len(simple.coords) > road_routing.MAX_POINTS:
+        tolerance *= 2
+        simple = line_m.simplify(tolerance, preserve_topology=False)
+    coords = [(float(x), float(y)) for x, y in shapely_transform(to_deg, simple).coords]
+    original = list(line.coords)
+    coords[0], coords[-1] = (float(original[0][0]), float(original[0][1])), (float(original[-1][0]), float(original[-1][1]))
+    return coords
+
+
 @router.post("/routes/{route_id}/follow-roads")
 def route_follow_roads(
     project_id: int, route_id: int, data: FollowRoadsIn, _: User = Depends(get_current_user), db: Session = Depends(get_db)
 ) -> dict:
     """Riporta una tratta già disegnata lungo il bordo della strada, passando per i suoi vertici attuali."""
     route, _geo = _load_route(db, project_id, route_id)
-    coords = [(float(x), float(y)) for x, y in to_shape(route.geom).coords]
-    _reshape_route(db, project_id, route, _along_roads(coords, data.road_offset_m))
+    line = to_shape(route.geom)
+    _reshape_route(db, project_id, route, _along_roads(_guide_points(line), data.road_offset_m))
     db.commit()
     db.expire_all()
     return _route_feature(*_load_route(db, project_id, route_id))

@@ -9,6 +9,9 @@ import {
   type NodeFeature,
   type RouteFeature,
 } from '../network'
+import type { RoadOptions } from '../api'
+
+type RoadSide = RoadOptions['side']
 
 interface NodeProps {
   node: NodeFeature
@@ -102,17 +105,19 @@ interface RouteProps {
   nodeCode: (id: number | null) => string | null
   onSave: (changes: { laying: LayingType; depth_cm: number | null; notes: string | null; ducts: Duct[] }) => Promise<void>
   onDelete: () => Promise<void>
-  /** Riporta la tratta lungo il bordo della strada (se il server offre il servizio). */
-  onFollowRoads?: () => Promise<void>
-  followRoadsLabel?: string
+  /** Riporta la tratta lungo il bordo della strada (se il server offre il servizio), sul lato scelto. */
+  onFollowRoads?: (side: RoadSide, distance: number) => Promise<void>
+  /** Lato e distanza proposti (gli ultimi usati). */
+  roadDefaults?: { side: RoadSide; distance: number }
   /** Mette un pozzetto ogni N metri e divide la tratta. */
   onSplitEvery?: (intervalM: number) => Promise<void>
 }
 
 const NEW_DUCT: Duct = { kind: 'minitubo', diameter_mm: 10, color: null, quantity: 1 }
 
-export function RoutePanel({ route, nodeCode, onSave, onDelete, onFollowRoads, followRoadsLabel, onSplitEvery }: RouteProps) {
+export function RoutePanel({ route, nodeCode, onSave, onDelete, onFollowRoads, roadDefaults, onSplitEvery }: RouteProps) {
   const [every, setEvery] = useState('30')
+  const [roadDistance, setRoadDistance] = useState(String(roadDefaults?.distance ?? 3))
   const p = route.properties
   const [laying, setLaying] = useState<LayingType>(p.laying)
   const [depth, setDepth] = useState(p.depth_cm?.toString() ?? '')
@@ -237,10 +242,49 @@ export function RoutePanel({ route, nodeCode, onSave, onDelete, onFollowRoads, f
         </div>
       )}
       {onFollowRoads && (
-        <button className="secondary follow-roads" disabled={busy} onClick={() => onFollowRoads()} title={followRoadsLabel}>
-          Aggancia al bordo strada
-          {followRoadsLabel && <span className="muted small"> ({followRoadsLabel})</span>}
-        </button>
+        <div className="follow-roads">
+          <div className="row follow-roads-head">
+            <span className="small">Aggancia al bordo strada, a</span>
+            <input
+              type="number"
+              min={0.5}
+              max={30}
+              step={0.5}
+              value={roadDistance}
+              onChange={(e) => setRoadDistance(e.target.value)}
+              aria-label="Distanza dall'asse della strada in metri"
+            />
+            <span className="small">m dall'asse</span>
+          </div>
+          <div className="row follow-roads-sides">
+            {(['sinistra', 'centro', 'destra'] as RoadSide[]).map((side) => (
+              <button
+                key={side}
+                className={`secondary ${roadDefaults?.side === side ? 'active' : ''}`}
+                disabled={busy}
+                onClick={async () => {
+                  const d = Number(roadDistance)
+                  if (side !== 'centro' && !(d >= 0.5 && d <= 30)) return window.alert('Scegli una distanza tra 0,5 e 30 m')
+                  setBusy(true)
+                  setError(null)
+                  try {
+                    await onFollowRoads(side, side === 'centro' ? roadDefaults?.distance ?? 3 : d)
+                  } catch (err) {
+                    setError(err instanceof Error ? err.message : 'Errore')
+                  } finally {
+                    setBusy(false)
+                  }
+                }}
+              >
+                {side === 'sinistra' ? '◀ Lato sinistro' : side === 'destra' ? 'Lato destro ▶' : 'Al centro'}
+              </button>
+            ))}
+          </div>
+          <p className="muted small">
+            Sinistra e destra guardando nel verso della tratta, da {nodeCode(p.start_node_id) ?? 'inizio'} verso{' '}
+            {nodeCode(p.end_node_id) ?? 'fine'}: le frecce gialle sulla mappa lo indicano. Puoi ripetere per cambiare lato.
+          </p>
+        </div>
       )}
     </div>
   )
