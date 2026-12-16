@@ -221,8 +221,17 @@ export const SECTIONS: Section[] = [
     body: (
       <ul>
         <li>
-          Dalla scheda del nodo, <b>Cartelle, giunzioni e ODF</b>. Le cartelle sono da 6, 12 o 24 giunti; le giunzioni dei percorsi
-          si creano da sole nella prima posizione libera.
+          Dalla scheda del nodo, <b>Giunzioni</b> (accanto ci sono le coordinate e <b>Apri in Google Maps</b>). Le cartelle sono da
+          6, 12 o 24 giunti; le giunzioni dei percorsi si creano da sole nella prima posizione libera.
+        </li>
+        <li>
+          <b>Vista a colonne</b> (in alto, <b>Colonne</b> / <b>Elenco</b>): a sinistra un cavo, al centro la muffola con le cartelle e
+          gli splitter del nodo (ingresso e uscite, con la fibra collegata), a destra un altro cavo. Il cavo di ogni colonna si sceglie
+          dal menu in cima, <b>⇄</b> li scambia. Le fibre sono raggruppate per tubetto, con quante sono usate; verde = giuntata,
+          viola = su ODF o splitter. Per giuntare: clicca una fibra libera, poi quella da unire. Con <b>Fibre in fila</b> a 12 un
+          solo clic giunta 12 fibre di seguito (1→1, 2→2...). Le nuove giunzioni vanno nella prima cartella libera o in quella
+          cliccata al centro (bordo arancio). Cliccando una fibra già usata si vede l'altro capo evidenziato; la × al centro toglie
+          una giunzione manuale. La vista <b>Elenco</b> resta per aggiungere muffole e cartelle e spostare le giunzioni.
         </li>
         <li>
           <b>Muffola in un pozzetto</b> (o in un palo, un armadio, un PTE, un POP): nella scheda del nodo <b>+ Metti una muffola</b>{' '}

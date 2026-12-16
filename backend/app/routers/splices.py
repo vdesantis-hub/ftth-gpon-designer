@@ -11,7 +11,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.models import Cable, Closure, Node, Odf, OdfPatch, OdfPort, Splice, SpliceTray, User
+from app.models import Building, Cable, Closure, Link, Node, Odf, OdfPatch, OdfPort, Splice, SpliceTray, Splitter, User
 from app.routers.fiber import _node
 from app.schemas import (
     ClosureIn, ClosureUpdate, OdfConnectIn, OdfIn, OdfPatchIn, OdfPortIn, OdfUpdate, SpliceCreate, SpliceUpdate, TrayIn, TrayUpdate,
@@ -83,6 +83,52 @@ def _place(db: Session, splice: Splice, tray: SpliceTray | None, position: int |
     splice.tray_id, splice.position = tray.id, position
 
 
+
+def _splitter_name(sp: Splitter | None, codes: dict[int, str]) -> str:
+    if sp is None:
+        return "splitter"
+    return f"splitter 1:{sp.ratio} in {codes.get(sp.node_id) or 'nodo'}"
+
+
+def node_splitters(db: Session, node: Node, end, codes: dict[int, str]) -> list[dict]:
+    """Splitter del nodo per la vista a colonne: da dove arriva l'ingresso e dove vanno le uscite, con la fibra
+    del cavo che entra o esce dal nodo (se c'è: tra due splitter dello stesso nodo non c'è cavo)."""
+    splitters = list(db.scalars(select(Splitter).where(Splitter.node_id == node.id).order_by(Splitter.level, Splitter.id)))
+    out = []
+    for i, sp in enumerate(splitters, start=1):
+        feed = db.scalar(select(Link).where(Link.target_splitter_id == sp.id))
+        input_ = None
+        if feed is not None:
+            last = feed.fibers[-1] if feed.fibers else None
+            if feed.source_splitter_id is not None:
+                src = db.get(Splitter, feed.source_splitter_id)
+                source = f"Uscita {feed.source_output} dello {_splitter_name(src, codes)}"
+            else:
+                source = f"OLT {codes.get(feed.source_node_id) or ''} · porta PON {feed.olt_port}".replace("  ", " ")
+            input_ = {"source": source,
+                      "end": end(last.cable_id, last.fiber) if last is not None and last.to_node_id == node.id else None}
+        children = {
+            lk.source_output: lk
+            for lk in db.scalars(select(Link).where(Link.source_splitter_id == sp.id))
+        }
+        outputs = []
+        for o in range(1, sp.ratio + 1):
+            lk = children.get(o)
+            if lk is None:
+                outputs.append({"output": o, "target": None, "end": None})
+                continue
+            first = lk.fibers[0] if lk.fibers else None
+            target = db.get(Splitter, lk.target_splitter_id)
+            outputs.append({
+                "output": o,
+                "target": _splitter_name(target, codes),
+                "end": end(first.cable_id, first.fiber) if first is not None and first.from_node_id == node.id else None,
+            })
+        out.append({"id": sp.id, "number": i, "ratio": sp.ratio, "level": sp.level, "loss_db": sp.loss_db,
+                    "input": input_, "outputs": outputs})
+    return out
+
+
 def node_splice_plan(db: Session, node: Node) -> dict:
     conflicts = svc.sync_node(db, node.id)
     db.commit()
@@ -124,6 +170,8 @@ def node_splice_plan(db: Session, node: Node) -> dict:
                 "end": end(p.cable_id, p.fiber) if p else None}
 
     patches = list(db.scalars(select(OdfPatch).where(OdfPatch.node_id == node.id).order_by(OdfPatch.id)))
+    splitter_list = node_splitters(db, node, end, codes)
+    units_served = db.scalar(select(func.coalesce(func.sum(Building.units), 0)).where(Building.pte_node_id == node.id)) or 0
     return {
         "node_id": node.id,
         "node_code": node.code,
@@ -184,6 +232,8 @@ def node_splice_plan(db: Session, node: Node) -> dict:
             {"id": x.id, "notes": x.notes, "a": port_ref(x.odf_a_id, x.port_a), "b": port_ref(x.odf_b_id, x.port_b)}
             for x in patches
         ],
+        "splitters": splitter_list,
+        "units_served": int(units_served),
         "conflicts": [
             {"message": f"Il percorso ottico richiede {svc.fiber_label(cables[a[0]], a[1])} → "
                         f"{svc.fiber_label(cables[b[0]], b[1])}, ma una delle due fibre è già giuntata a mano",

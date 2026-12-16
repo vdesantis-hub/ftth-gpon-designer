@@ -733,8 +733,8 @@ export default function ProjectMapPage() {
                       )}
                     </div>
                   )}
-                  <button className="secondary splice-open" onClick={() => setSpliceNode(selectedNode.properties.id)}>
-                    {CLOSURE_HOSTS.includes(selectedNode.properties.kind) ? 'Muffole, cartelle, giunzioni e ODF' : 'Cartelle, giunzioni e ODF'}
+                  <button className="splice-open" title="Apre le giunzioni: cavo a sinistra, muffola e splitter al centro, cavo a destra" onClick={() => setSpliceNode(selectedNode.properties.id)}>
+                    {CLOSURE_HOSTS.includes(selectedNode.properties.kind) ? 'Giunzioni, muffole e ODF' : 'Giunzioni e ODF'}
                   </button>
                   <fieldset className="plain" disabled={!canDraw}>
                   <SplittersSection
