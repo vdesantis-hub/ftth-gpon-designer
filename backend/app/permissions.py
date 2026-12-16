@@ -35,6 +35,7 @@ _WRITE_RULES: list[tuple[str, re.Pattern[str], str]] = [
     ("POST", re.compile(rf"^{_P}/odfs/\d+/(ports|connect)$"), "giunzioni"),
     ("PATCH", re.compile(rf"^{_P}/odfs/\d+$"), "giunzioni"),
     ("DELETE", re.compile(rf"^{_P}/(odfs|odf-ports|odf-patches)/\d+$"), "giunzioni"),
+    ("PUT", re.compile(rf"^{_P}/odfs/\d+/ports/\d+$"), "giunzioni"),
     # Il tecnico può cambiare solo le note del nodo: lo verifica l'endpoint.
     ("PATCH", re.compile(rf"^{_P}/nodes/\d+$"), "giunzioni"),
     # Il tecnico può cambiare lo stato di tratte e cavi (guasti, messa in esercizio): lo verifica l'endpoint.

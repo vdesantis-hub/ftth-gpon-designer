@@ -246,9 +246,12 @@ export const SECTIONS: Section[] = [
           secondo TIA/EIA-598; il colore del tubetto è quello impostato nella scheda del cavo.
         </li>
         <li>
-          <b>ODF</b> da 12 a 144 porte: <b>Collega tutto il cavo</b> attesta le fibre in ordine, <b>Collega la fibra</b> una sola.
-          Le <b>bretelle</b> uniscono due porte di ODF dello stesso nodo.
-                  Il nome (o la posizione) dell'ODF si scrive quando lo aggiungi e si cambia con <b>✎ Dai un nome</b> / <b>✎ Rinomina</b>.
+          <b>ODF</b> da 12 a 144 porte: l'elenco mostra ogni porta con il <b>retro</b> (la fibra del cavo attestata) e il
+          <b>fronte</b>. Clicca una porta (o la matita ✎) per aprirne la scheda: <b>Scegli una fibra</b> per il retro; per il fronte
+          scegli <b>Porta PON</b> dell'OLT, <b>Porta di un altro ODF</b> (è una bretella, anche nello stesso ODF) o <b>Porta di
+          splitter</b> (ingresso o uscita di uno splitter del nodo); poi le note e <b>Salva</b>. <b>☰ Riempi porte</b> attesta in
+          ordine le fibre libere di un cavo sul retro, da una fibra e una porta scelte. <b>Solo porte usate</b> accorcia l'elenco.
+          Il nome (o la posizione) dell'ODF si scrive quando lo aggiungi e si cambia con <b>✎ Dai un nome</b> / <b>✎ Rinomina</b>.
         </li>
         <li>Il piano di giunzione del nodo si scarica in Excel. Ogni cartella ha anche le sue foto.</li>
         <li>

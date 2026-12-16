@@ -324,6 +324,27 @@ class OdfPort(Base):
     notes: Mapped[str | None] = mapped_column(String(500))
 
 
+class OdfFront(Base):
+    """Lato fronte di una porta ODF quando non è una bretella verso un'altra porta ODF (quella è in odf_patches):
+    kind "pon" = porta PON dell'OLT del nodo (olt_port), "splitter" = porta di uno splitter del nodo
+    (splitter_port 0 = ingresso, 1..n = uscite). Le note della porta stanno qui (kind None = solo note)."""
+
+    __tablename__ = "odf_fronts"
+    __table_args__ = (
+        UniqueConstraint("odf_id", "port", name="uq_odf_fronts_odf_port"),
+        UniqueConstraint("splitter_id", "splitter_port", name="uq_odf_fronts_splitter_port"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    odf_id: Mapped[int] = mapped_column(ForeignKey("odfs.id", ondelete="CASCADE"), index=True)
+    port: Mapped[int]
+    kind: Mapped[str | None] = mapped_column(String(16))
+    olt_port: Mapped[int | None]
+    splitter_id: Mapped[int | None] = mapped_column(ForeignKey("splitters.id", ondelete="CASCADE"), index=True)
+    splitter_port: Mapped[int | None]
+    notes: Mapped[str | None] = mapped_column(String(500))
+
+
 class OdfPatch(Base):
     """Bretella ottica tra due porte di ODF dello stesso nodo (anche dello stesso ODF)."""
 
@@ -379,6 +400,7 @@ TRACKED_TABLES: dict[str, tuple[str, ...]] = {
     "odfs": ("id",),
     "odf_ports": ("id",),
     "odf_patches": ("id",),
+    "odf_fronts": ("id",),
 }
 
 
