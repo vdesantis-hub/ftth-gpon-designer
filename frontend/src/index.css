@@ -2951,6 +2951,33 @@ button.help-close:hover {
   box-sizing: content-box;
 }
 .monitor-faults { margin: 8px 0; }
+.monitor-summary {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  width: 100%;
+  margin: 6px 0 2px;
+  padding: 8px 12px;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  text-align: left;
+  cursor: pointer;
+}
+.monitor-summary:hover { border-color: var(--muted); }
+.monitor-total strong { font-size: 20px; margin-right: 3px; }
+.monitor-more { margin-left: auto; font-size: 12px; color: var(--muted); }
+.monitor-dialog { width: 860px; max-width: 100%; }
+.monitor-filter { gap: 8px; margin: 10px 0 6px; }
+.monitor-filter input { flex: 1; }
+.monitor-table-wrap { max-height: 45vh; overflow: auto; border: 1px solid var(--border); border-radius: var(--radius); margin-bottom: 10px; }
+.monitor-table { width: 100%; border-collapse: collapse; }
+.monitor-table th { position: sticky; top: 0; background: var(--surface); text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); font-weight: 600; }
+.monitor-table td { padding: 5px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+.monitor-table td.num { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.monitor-table tbody tr { cursor: pointer; }
+.monitor-table tbody tr:hover { background: var(--bg, #f3f5f8); }
 .fault-row {
   display: block;
   width: 100%;

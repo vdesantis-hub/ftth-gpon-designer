@@ -672,6 +672,11 @@ export default function ProjectMapPage() {
                   projectId={projectId}
                   canDraw={canDraw}
                   onShowFault={showFault}
+                  onShowOnt={(id) => {
+                    select({ type: 'node', id })
+                    const n = network?.nodes.features.find((f) => f.properties.id === id)
+                    if (n) setFocus({ coordinates: n.geometry.coordinates as Coordinate, key: Date.now() })
+                  }}
                   onChanged={() => {
                     reloadNetwork()
                     setToast({ kind: 'ok', text: 'ONT abbinati', id: Date.now() })
