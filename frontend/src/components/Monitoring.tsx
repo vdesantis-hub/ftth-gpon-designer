@@ -23,26 +23,111 @@ function Legend() {
   )
 }
 
-/** Riquadro nella barra laterale: riepilogo, guasti probabili e abbinamento per posizione. */
+/** Ordine dell'elenco: prima gli ONT con problemi. */
+const LEVEL_ORDER: OntLevel[] = ['offline', 'segnale_basso', 'spento', 'sconosciuto', 'non_trovato', 'ok', 'senza_seriale']
+
+/** Riquadro nella barra laterale: solo i totali. Un clic apre la finestra con elenco, guasti e abbinamento. */
 export function MonitoringPanel({
   data,
   projectId,
   canDraw,
   onShowFault,
+  onShowOnt,
   onChanged,
 }: {
   data: Monitoring
   projectId: number
   canDraw: boolean
   onShowFault: (f: MonitorFault) => void
+  onShowOnt: (nodeId: number) => void
+  onChanged: () => void
+}) {
+  const [open, setOpen] = useState(false)
+  const onts = data.onts ?? []
+  const count = (l: OntLevel) => onts.filter((o) => o.level === l).length
+  const faults = data.faults ?? []
+
+  return (
+    <div className="panel monitor-panel">
+      <h3>
+        Monitoraggio ACS <HelpLink section="monitoraggio" />
+      </h3>
+      {data.error && <p className="error small">{data.error}</p>}
+      <button className="monitor-summary" onClick={() => setOpen(true)} title="Apri l'elenco degli ONT">
+        <span className="monitor-total ok-text">
+          <strong>{count('ok') + count('segnale_basso')}</strong> online
+        </span>
+        <span className="monitor-total danger-text">
+          <strong>{count('offline')}</strong> offline
+        </span>
+        <span className="monitor-more">Elenco ›</span>
+      </button>
+      <p className="muted small">
+        {[
+          count('segnale_basso') ? `${count('segnale_basso')} con segnale basso` : '',
+          count('spento') ? `${count('spento')} spenti dal cliente` : '',
+          data.age_s != null ? `letto ${age(data.age_s)}` : '',
+        ]
+          .filter(Boolean)
+          .join(' · ')}
+      </p>
+      {faults.length > 0 && (
+        <button className="fault-row" onClick={() => setOpen(true)}>
+          <strong>⚠ {faults.length === 1 ? '1 guasto probabile' : `${faults.length} guasti probabili`}</strong>
+        </button>
+      )}
+      {open && (
+        <MonitoringDialog
+          data={data}
+          projectId={projectId}
+          canDraw={canDraw}
+          onClose={() => setOpen(false)}
+          onShowFault={(f) => {
+            setOpen(false)
+            onShowFault(f)
+          }}
+          onShowOnt={(id) => {
+            setOpen(false)
+            onShowOnt(id)
+          }}
+          onChanged={onChanged}
+        />
+      )}
+    </div>
+  )
+}
+
+/** Finestra del monitoraggio: riepilogo, guasti probabili, elenco degli ONT e abbinamento per posizione. */
+function MonitoringDialog({
+  data,
+  projectId,
+  canDraw,
+  onClose,
+  onShowFault,
+  onShowOnt,
+  onChanged,
+}: {
+  data: Monitoring
+  projectId: number
+  canDraw: boolean
+  onClose: () => void
+  onShowFault: (f: MonitorFault) => void
+  onShowOnt: (nodeId: number) => void
   onChanged: () => void
 }) {
   const [match, setMatch] = useState<MatchResult | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [level, setLevel] = useState<OntLevel | 'tutti'>('tutti')
+  const [query, setQuery] = useState('')
   const onts = data.onts ?? []
   const count = (l: OntLevel) => onts.filter((o) => o.level === l).length
   const linked = onts.filter((o) => o.serial).length
+  const q = query.trim().toLowerCase()
+  const list = onts
+    .filter((o) => level === 'tutti' || o.level === level)
+    .filter((o) => !q || [o.code, o.serial, o.description, o.olt_name, o.port].some((v) => v?.toLowerCase().includes(q)))
+    .sort((a, b) => LEVEL_ORDER.indexOf(a.level) - LEVEL_ORDER.indexOf(b.level) || (a.code ?? '').localeCompare(b.code ?? '', 'it', { numeric: true }))
 
   async function runMatch(apply: boolean) {
     setBusy(true)
@@ -59,80 +144,131 @@ export function MonitoringPanel({
   }
 
   return (
-    <div className="panel monitor-panel">
-      <h3>
-        Monitoraggio ACS <HelpLink section="monitoraggio" />
-      </h3>
-      {data.error && <p className="error small">{data.error}</p>}
-      <p className="small">
-        <span className="ok-text">{count('ok')} online</span> · <span className="warn-text">{count('segnale_basso')} segnale basso</span> ·{' '}
-        <span className="danger-text">{count('offline')} offline</span> · {count('spento')} spenti
-        {data.age_s != null && <span className="muted"> · letto {age(data.age_s)}</span>}
-      </p>
-      <p className="muted small">
-        {linked} nodi ONT collegati all'ACS su {onts.length}
-        {data.acs_onts_unlinked ? ` · ${data.acs_onts_unlinked} ONT dell'ACS non ancora sulla mappa` : ''}.
-      </p>
-      <Legend />
-      {(data.faults ?? []).length > 0 && (
-        <div className="monitor-faults">
-          <p className="small">
-            <strong>Guasto probabile</strong>
-          </p>
-          {data.faults!.map((f) => (
-            <button key={f.element} className="fault-row" onClick={() => onShowFault(f)} title="Mostra sulla mappa">
-              {f.kind === 'comune' ? (
-                <>
-                  <strong>{f.count} ONT offline</strong> ({f.ont_codes.slice(0, 4).join(', ')}
-                  {f.count > 4 ? '…' : ''}): guasto probabile su {f.label}
-                  {f.upstream_label ? `, subito dopo ${f.upstream_label}` : ''}
-                </>
-              ) : (
-                <>
-                  <strong>1 cliente offline</strong> ({f.ont_codes[0]}): guasto da {f.label} fino all'ONT, o ONT guasto
-                </>
-              )}
-            </button>
-          ))}
+    <div className="backdrop" onClick={onClose}>
+      <div className="card dialog monitor-dialog" onClick={(e) => e.stopPropagation()}>
+        <h2>
+          Monitoraggio ACS <HelpLink section="monitoraggio" />
+        </h2>
+        {data.error && <p className="error small">{data.error}</p>}
+        <p className="small">
+          <span className="ok-text">{count('ok')} online</span> · <span className="warn-text">{count('segnale_basso')} segnale basso</span> ·{' '}
+          <span className="danger-text">{count('offline')} offline</span> · {count('spento')} spenti
+          {data.age_s != null && <span className="muted"> · letto {age(data.age_s)}</span>}
+        </p>
+        <p className="muted small">
+          {linked} nodi ONT collegati all'ACS su {onts.length}
+          {data.acs_onts_unlinked ? ` · ${data.acs_onts_unlinked} ONT dell'ACS non ancora sulla mappa` : ''}.
+        </p>
+        <Legend />
+        {(data.faults ?? []).length > 0 && (
+          <div className="monitor-faults">
+            <p className="small">
+              <strong>Guasto probabile</strong>
+            </p>
+            {data.faults!.map((f) => (
+              <button key={f.element} className="fault-row" onClick={() => onShowFault(f)} title="Mostra sulla mappa">
+                {f.kind === 'comune' ? (
+                  <>
+                    <strong>{f.count} ONT offline</strong> ({f.ont_codes.slice(0, 4).join(', ')}
+                    {f.count > 4 ? '…' : ''}): guasto probabile su {f.label}
+                    {f.upstream_label ? `, subito dopo ${f.upstream_label}` : ''}
+                  </>
+                ) : (
+                  <>
+                    <strong>1 cliente offline</strong> ({f.ont_codes[0]}): guasto da {f.label} fino all'ONT, o ONT guasto
+                  </>
+                )}
+              </button>
+            ))}
+          </div>
+        )}
+        <div className="row monitor-filter">
+          <select value={level} onChange={(e) => setLevel(e.target.value as OntLevel | 'tutti')}>
+            <option value="tutti">Tutti gli ONT ({onts.length})</option>
+            {LEVEL_ORDER.map((l) => (
+              <option key={l} value={l}>
+                {ONT_LEVEL_LABELS[l]} ({count(l)})
+              </option>
+            ))}
+          </select>
+          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Cerca codice, seriale, cliente…" />
         </div>
-      )}
-      {canDraw && (
-        <div className="row">
-          <button className="secondary" disabled={busy} onClick={() => void runMatch(false)} title="Usa la posizione salvata nell'ACS per trovare il nodo ONT più vicino">
-            Abbina ONT per posizione
+        {list.length === 0 ? (
+          <p className="muted small">Nessun ONT.</p>
+        ) : (
+          <div className="monitor-table-wrap">
+            <table className="monitor-table small">
+              <thead>
+                <tr>
+                  <th>ONT</th>
+                  <th>Cliente</th>
+                  <th>Stato</th>
+                  <th>Rx ONT</th>
+                  <th>Rx OLT</th>
+                  <th>Ultima caduta</th>
+                </tr>
+              </thead>
+              <tbody>
+                {list.map((o) => (
+                  <tr key={o.node_id} onClick={() => onShowOnt(o.node_id)} title="Mostra sulla mappa">
+                    <td>
+                      <strong>{o.code ?? `#${o.node_id}`}</strong>
+                      {o.serial && <div className="muted">{o.serial}</div>}
+                    </td>
+                    <td>{o.description ?? '—'}</td>
+                    <td>
+                      <span className="ring-dot" style={{ borderColor: ONT_LEVEL_COLORS[o.level] ?? 'transparent' }} /> {ONT_LEVEL_LABELS[o.level]}
+                    </td>
+                    <td className="num">{dbm(o.rx_power)}</td>
+                    <td className="num">{dbm(o.olt_rx_power)}</td>
+                    <td>{o.last_down_cause || '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {canDraw && (
+          <div className="row">
+            <button className="secondary" disabled={busy} onClick={() => void runMatch(false)} title="Usa la posizione salvata nell'ACS per trovare il nodo ONT più vicino">
+              Abbina ONT per posizione
+            </button>
+          </div>
+        )}
+        {match && (
+          <div className="notice small">
+            {match.pairs.length === 0 ? (
+              <p>Nessun ONT dell'ACS con posizione entro {match.max_distance_m} m da un nodo ONT senza seriale.</p>
+            ) : (
+              <>
+                <p>Abbinamenti proposti (entro {match.max_distance_m} m):</p>
+                <ul className="match-list">
+                  {match.pairs.map((p) => (
+                    <li key={p.node_id}>
+                      {p.node_code} ← {p.sn}
+                      {p.description ? ` · ${p.description}` : ''} ({p.distance_m.toFixed(0)} m)
+                    </li>
+                  ))}
+                </ul>
+                <div className="row end">
+                  <button className="secondary" onClick={() => setMatch(null)}>
+                    Annulla
+                  </button>
+                  <button disabled={busy} onClick={() => void runMatch(true)}>
+                    Abbina {match.pairs.length}
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        )}
+        {error && <p className="error small">{error}</p>}
+        <div className="row end">
+          <button className="secondary" onClick={onClose}>
+            Chiudi
           </button>
         </div>
-      )}
-      {match && (
-        <div className="notice small">
-          {match.pairs.length === 0 ? (
-            <p>
-              Nessun ONT dell'ACS con posizione entro {match.max_distance_m} m da un nodo ONT senza seriale.
-            </p>
-          ) : (
-            <>
-              <p>Abbinamenti proposti (entro {match.max_distance_m} m):</p>
-              <ul className="match-list">
-                {match.pairs.map((p) => (
-                  <li key={p.node_id}>
-                    {p.node_code} ← {p.sn}
-                    {p.description ? ` · ${p.description}` : ''} ({p.distance_m.toFixed(0)} m)
-                  </li>
-                ))}
-              </ul>
-              <div className="row end">
-                <button className="secondary" onClick={() => setMatch(null)}>
-                  Annulla
-                </button>
-                <button disabled={busy} onClick={() => void runMatch(true)}>
-                  Abbina {match.pairs.length}
-                </button>
-              </div>
-            </>
-          )}
-        </div>
-      )}
-      {error && <p className="error small">{error}</p>}
+      </div>
     </div>
   )
 }

@@ -350,7 +350,9 @@ export const SECTIONS: Section[] = [
       <ul>
         <li>
           Se l'amministratore ha collegato l'ACS (ACS_URL e ACS_TOKEN nel file .env), nella barra laterale compare il riquadro{' '}
-          <b>Monitoraggio ACS</b>: quanti ONT sono online, con segnale basso, offline o spenti. I dati si aggiornano da soli ogni 30 secondi (ACS_REFRESH_S). L'ACS legge le OLT ogni 15 minuti con i comandi, oppure ogni 30-60 secondi se nella scheda dell'OLT è attivo l'SNMP: per uno stato quasi in tempo reale attiva l'SNMP.
+          <b>Monitoraggio ACS</b> con il totale degli ONT online e offline (e gli eventuali guasti probabili). Un clic sui totali apre la
+          finestra con l'elenco degli ONT (prima quelli con problemi, filtro per stato e ricerca per codice, seriale o cliente; clic su una
+          riga per andare al nodo sulla mappa), la legenda, i guasti probabili e l'abbinamento per posizione. I dati si aggiornano da soli ogni 30 secondi (ACS_REFRESH_S). L'ACS legge le OLT ogni 15 minuti con i comandi, oppure ogni 30-60 secondi se nella scheda dell'OLT è attivo l'SNMP: per uno stato quasi in tempo reale attiva l'SNMP.
         </li>
         <li>
           Nella scheda di un nodo <b>ONT</b> scrivi o scegli dall'elenco il <b>Seriale ONT</b> (per esempio HWTC1A2B3C00) e premi{' '}
@@ -362,7 +364,7 @@ export const SECTIONS: Section[] = [
           trasmessa, distanza e ultima caduta, senza aprire la scheda (su tablet e telefono, dove il mouse non c'è, tocca il nodo).
         </li>
         <li>
-          <b>Abbina ONT per posizione</b> (riquadro Monitoraggio): per gli ONT a cui nell'ACS è stata data la posizione, propone il nodo
+          <b>Abbina ONT per posizione</b> (finestra del Monitoraggio): per gli ONT a cui nell'ACS è stata data la posizione, propone il nodo
           ONT senza seriale più vicino (entro 30 m). Controlla l'elenco e conferma con <i>Abbina</i>.
         </li>
         <li>
