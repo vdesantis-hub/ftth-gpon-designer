@@ -538,7 +538,21 @@ export interface SplicePlan {
     toward: string | null
     fibers: (FiberInfo & { status: 'libera' | 'giuntata' | 'odf' | 'splitter' | 'percorso' })[]
   }[]
+  /** Splitter del nodo: ingresso e uscite, con la fibra di cavo che entra o esce dal nodo. */
+  splitters: SplitterInPlan[]
+  /** Unità immobiliari dei civici serviti da questo nodo (PTE). */
+  units_served: number
   conflicts: { message: string; splice_id: number }[]
+}
+
+export interface SplitterInPlan {
+  id: number
+  number: number
+  ratio: number
+  level: number
+  loss_db: number
+  input: { source: string; end: SpliceEnd | null } | null
+  outputs: { output: number; target: string | null; end: SpliceEnd | null }[]
 }
 
 export interface NewSplice {

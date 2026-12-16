@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import OdfSection from './OdfSection'
+import SpliceColumns from './SpliceColumns'
 import Attachments from './Attachments'
 import { api, type ClosureInfo, type FiberInfo, type SpliceEnd, type SpliceInfo, type SplicePlan, type TrayCapacity, type TrayInfo } from '../api'
 import { HelpLink } from '../help'
@@ -189,6 +190,11 @@ export default function SpliceDialog({ projectId, nodeId, onClose, readOnly = fa
   )
   const [newTrays, setNewTrays] = useState('1')
   const [newTrayCapacity, setNewTrayCapacity] = useState<TrayCapacity>(12)
+  const [view, setView] = useState<'colonne' | 'elenco'>(() => (localStorage.getItem('splice-view') === 'elenco' ? 'elenco' : 'colonne'))
+  const chooseView = (v: 'colonne' | 'elenco') => {
+    setView(v)
+    localStorage.setItem('splice-view', v)
+  }
 
   useEffect(() => {
     let cancelled = false
@@ -374,11 +380,19 @@ export default function SpliceDialog({ projectId, nodeId, onClose, readOnly = fa
 
   return (
     <div className="backdrop" onClick={onClose}>
-      <div className="card dialog splice-dialog" onClick={(e) => e.stopPropagation()}>
+      <div className={`card dialog splice-dialog ${view === 'colonne' ? 'wide' : ''}`} onClick={(e) => e.stopPropagation()}>
         <div className="splice-head">
           <h2>{plan?.can_have_closures ? 'Muffole, giunzioni e ODF' : 'Giunzioni e ODF'} · {plan?.node_code ?? ''} <HelpLink section="giunzioni" />
           </h2>
           <div className="row">
+            <div className="view-switch" role="group" aria-label="Vista">
+              <button className={view === 'colonne' ? 'on' : ''} onClick={() => chooseView('colonne')} title="Cavo a sinistra, muffola al centro, cavo a destra: si giunta cliccando le fibre">
+                Colonne
+              </button>
+              <button className={view === 'elenco' ? 'on' : ''} onClick={() => chooseView('elenco')} title="Muffole e cartelle una sotto l'altra, con i dati e gli spostamenti">
+                Elenco
+              </button>
+            </div>
             {!readOnly && plan?.can_have_closures && (
               <button
                 className="secondary"
@@ -465,6 +479,11 @@ export default function SpliceDialog({ projectId, nodeId, onClose, readOnly = fa
                 </div>
               </section>
             )}
+            {view === 'colonne' && (
+              <SpliceColumns projectId={projectId} nodeId={nodeId} plan={plan} busy={busy} readOnly={readOnly} run={run} />
+            )}
+            {view === 'elenco' && (
+            <>
             {plan.closures.map((c) => (
               <ClosureSection
                 key={c.id}
@@ -564,6 +583,8 @@ export default function SpliceDialog({ projectId, nodeId, onClose, readOnly = fa
                 </>
               )}
             </section>
+            </>
+            )}
 
             <OdfSection projectId={projectId} nodeId={nodeId} plan={plan} busy={busy} run={run} />
           </>

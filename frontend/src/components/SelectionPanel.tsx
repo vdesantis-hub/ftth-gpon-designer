@@ -49,6 +49,19 @@ export function NodePanel({ node, routeCount, onSave, onDelete, readOnly = false
       <p className="muted small">
         {routeCount === 0 ? 'Nessuna tratta collegata' : `${routeCount} tratte collegate`}
       </p>
+      {node.geometry?.coordinates && (
+        <p className="muted small node-coords">
+          Coordinate: {node.geometry.coordinates[1].toFixed(6)}, {node.geometry.coordinates[0].toFixed(6)}{' '}
+          <a
+            href={`https://www.google.com/maps/search/?api=1&query=${node.geometry.coordinates[1]},${node.geometry.coordinates[0]}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            title="Apre il punto in Google Maps (utile per arrivarci col navigatore)"
+          >
+            Apri in Google Maps
+          </a>
+        </p>
+      )}
       <label>
         Codice
         <input value={code} onChange={(e) => setCode(e.target.value)} maxLength={64} disabled={readOnly} />

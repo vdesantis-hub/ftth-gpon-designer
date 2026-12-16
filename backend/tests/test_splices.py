@@ -254,3 +254,20 @@ def test_tube_colors(client, net):  # noqa: F811
     assert client.patch(f"{net['base']}/cables/{c1}", json={"fibers_per_tube": 5}, headers=h).status_code == 422
     p = client.patch(f"{net['base']}/cables/{c1}", json={"tube_colors": None}, headers=h).json()["properties"]
     assert not p["custom_tube_colors"] and [t["color"] for t in p["tubes"]] == ["blu", "arancione", "verde", "marrone"]
+
+
+def test_plan_lists_node_splitters(client, net):  # noqa: F811
+    """Vista a colonne: gli splitter del nodo con ingresso (fibra in arrivo) e uscite."""
+    h, ids = net["h"], net["ids"]
+    _, c2, s1, _ = _setup(client, net)
+    plan = client.get(_url(net, f"/nodes/{ids['A']}/splices"), headers=h).json()
+    assert len(plan["splitters"]) == 1
+    sp = plan["splitters"][0]
+    assert sp["id"] == s1["id"] and sp["ratio"] == 8 and sp["number"] == 1
+    assert "porta PON 1" in sp["input"]["source"]
+    assert sp["input"]["end"]["cable_id"] == c2 and sp["input"]["end"]["fiber"] == 1
+    assert [o["output"] for o in sp["outputs"]] == list(range(1, 9))
+    assert all(o["target"] is None for o in sp["outputs"])
+    assert plan["units_served"] == 0
+    # Nel pozzetto non ci sono splitter.
+    assert client.get(_url(net, f"/nodes/{ids['Z']}/splices"), headers=h).json()["splitters"] == []
