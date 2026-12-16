@@ -1,5 +1,7 @@
 import { useState } from 'react'
-import { api, ODF_CAPACITIES, type OdfCapacity, type OdfInfo, type OdfPortRef, type SplicePlan } from '../api'
+import {
+  api, ODF_CAPACITIES, type OdfCapacity, type OdfInfo, type OdfPortRef, type OdfPortSave, type SplicePlan,
+} from '../api'
 import { FiberLabel } from './SpliceDialog'
 import { HelpLink } from '../help'
 
@@ -14,10 +16,34 @@ interface Props {
   run: (action: () => Promise<SplicePlan | void>) => Promise<boolean>
 }
 
-/** ODF del nodo: pannelli di porte su cui si attestano le fibre dei cavi in arrivo. */
+const odfName = (o: { number: number; name: string | null }) => `ODF ${o.number}${o.name ? ` · ${o.name}` : ''}`
+const key = (odfId: number, port: number) => `${odfId}:${port}`
+
+/** Cosa c'è su ogni porta degli ODF del nodo: retro (fibra), fronte (bretella, PON, splitter) e note. */
+function portMap(plan: SplicePlan) {
+  const patchAt = new Map<string, { other: OdfPortRef; notes: string | null }>()
+  for (const x of plan.patches) {
+    patchAt.set(key(x.a.odf_id, x.a.port), { other: x.b, notes: x.notes })
+    patchAt.set(key(x.b.odf_id, x.b.port), { other: x.a, notes: x.notes })
+  }
+  const backAt = new Map(plan.odfs.flatMap((o) => o.ports.map((p) => [key(o.id, p.port), p] as const)))
+  const frontAt = new Map(plan.odfs.flatMap((o) => o.fronts.map((f) => [key(o.id, f.port), f] as const)))
+  const frontText = (odfId: number, port: number): string | null => {
+    const patch = patchAt.get(key(odfId, port))
+    if (patch) return `${odfName({ number: patch.other.odf_number, name: patch.other.odf_name })} · porta ${patch.other.port}`
+    return frontAt.get(key(odfId, port))?.label ?? null
+  }
+  const isUsed = (odfId: number, port: number) =>
+    backAt.has(key(odfId, port)) || patchAt.has(key(odfId, port)) || !!frontAt.get(key(odfId, port))?.kind
+  return { patchAt, backAt, frontAt, frontText, isUsed }
+}
+type PortMap = ReturnType<typeof portMap>
+
+/** ODF del nodo: elenco delle porte con retro e fronte, scheda di ogni porta, riempimento in blocco. */
 export default function OdfSection({ projectId, nodeId, plan, busy, run }: Props) {
   const [capacity, setCapacity] = useState<OdfCapacity>(48)
   const [name, setName] = useState('')
+  const ports = portMap(plan)
 
   return (
     <section className="odf-section">
@@ -26,14 +52,13 @@ export default function OdfSection({ projectId, nodeId, plan, busy, run }: Props
       </h3>
       {plan.odfs.length === 0 && <p className="muted small">Nessun ODF in questo nodo.</p>}
       {plan.odfs.map((o) => (
-        <OdfPanel key={o.id} odf={o} projectId={projectId} plan={plan} busy={busy} run={run} />
+        <OdfPanel key={o.id} odf={o} projectId={projectId} plan={plan} ports={ports} busy={busy} run={run} />
       ))}
-      {plan.odfs.length > 0 && <Patches projectId={projectId} nodeId={nodeId} plan={plan} busy={busy} run={run} />}
       <div className="row">
         <select value={capacity} onChange={(e) => setCapacity(Number(e.target.value) as OdfCapacity)}>
           {ODF_CAPACITIES.map((c) => (
             <option key={c} value={c}>
-              ODF da {c} fibre
+              ODF da {c} porte
             </option>
           ))}
         </select>
@@ -51,181 +76,70 @@ export default function OdfSection({ projectId, nodeId, plan, busy, run }: Props
   )
 }
 
-const portName = (r: OdfPortRef) =>
-  `ODF ${r.odf_number} · porta ${r.port}` + (r.end ? ` (${r.end.cable_code} F${r.end.fiber} ${r.end.color})` : ' (vuota)')
-
-/** Bretelle tra porte degli ODF del nodo. */
-function Patches({ projectId, nodeId, plan, busy, run }: Props) {
-  const [a, setA] = useState('')
-  const [b, setB] = useState('')
-  const [notes, setNotes] = useState('')
-
-  const patched = new Set(plan.patches.flatMap((x) => [`${x.a.odf_id}:${x.a.port}`, `${x.b.odf_id}:${x.b.port}`]))
-  const fiberAt = new Map(plan.odfs.flatMap((o) => o.ports.map((p) => [`${o.id}:${p.port}`, p] as const)))
-  // Porte senza bretella: prima quelle con una fibra attestata, poi le vuote.
-  const options = plan.odfs.flatMap((o) =>
-    Array.from({ length: o.capacity }, (_, i) => i + 1)
-      .filter((port) => !patched.has(`${o.id}:${port}`))
-      .map((port) => {
-        const f = fiberAt.get(`${o.id}:${port}`)
-        return {
-          value: `${o.id}:${port}`,
-          label: `ODF ${o.number} · porta ${port}` + (f ? ` (${f.end.cable_code} F${f.end.fiber} ${f.end.color})` : ' (vuota)'),
-        }
-      }),
-  )
-
-  async function add() {
-    if (!a || !b) return
-    const [oa, pa] = a.split(':').map(Number)
-    const [ob, pb] = b.split(':').map(Number)
-    const ok = await run(() =>
-      api.addOdfPatch(projectId, nodeId, { a: { odf_id: oa, port: pa }, b: { odf_id: ob, port: pb }, notes: notes.trim() || null }),
-    )
-    if (ok) {
-      setA('')
-      setB('')
-      setNotes('')
-    }
-  }
-
-  return (
-    <section className="tray odf-patches">
-      <div className="tray-head">
-        <strong>Bretelle</strong>
-        <span className="muted small">{plan.patches.length}</span>
-      </div>
-      {plan.patches.length === 0 ? (
-        <p className="muted small">Nessuna bretella. Una bretella collega due porte, anche di ODF diversi del nodo.</p>
-      ) : (
-        <table className="splices">
-          <tbody>
-            {plan.patches.map((x) => (
-              <tr key={x.id}>
-                <td>{portName(x.a)}</td>
-                <td className="pos">↔</td>
-                <td>
-                  {portName(x.b)}
-                  {x.notes && <div className="muted small">{x.notes}</div>}
-                </td>
-                <td className="actions">
-                  <button
-                    className="link danger"
-                    disabled={busy}
-                    title="Togli la bretella"
-                    onClick={() => run(() => api.deleteOdfPatch(projectId, x.id))}
-                  >
-                    ×
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-      <div className="odf-connect patch">
-        <select value={a} onChange={(e) => setA(e.target.value)}>
-          <option value="">Da porta…</option>
-          {options.map((o) => (
-            <option key={o.value} value={o.value} disabled={o.value === b}>
-              {o.label}
-            </option>
-          ))}
-        </select>
-        <select value={b} onChange={(e) => setB(e.target.value)}>
-          <option value="">A porta…</option>
-          {options.map((o) => (
-            <option key={o.value} value={o.value} disabled={o.value === a}>
-              {o.label}
-            </option>
-          ))}
-        </select>
-        <input placeholder="Note (facoltative)" value={notes} maxLength={500} onChange={(e) => setNotes(e.target.value)} />
-        <button disabled={busy || !a || !b} onClick={add}>
-          Aggiungi bretella
-        </button>
-      </div>
-    </section>
-  )
+interface PanelProps {
+  odf: OdfInfo
+  projectId: number
+  plan: SplicePlan
+  ports: PortMap
+  busy: boolean
+  run: Props['run']
 }
 
-function OdfPanel({ odf, projectId, plan, busy, run }: { odf: OdfInfo } & Omit<Props, 'nodeId'>) {
-  const [cableId, setCableId] = useState<number | ''>('')
-  const [fiber, setFiber] = useState<number | ''>('')
-  const [port, setPort] = useState<number | ''>('')
-  const [msg, setMsg] = useState<string | null>(null)
+function OdfPanel({ odf, projectId, plan, ports, busy, run }: PanelProps) {
+  const [open, setOpen] = useState(true)
+  const [editing, setEditing] = useState<number | null>(null)
+  const [filling, setFilling] = useState(false)
+  const [onlyUsed, setOnlyUsed] = useState(false)
   const [renaming, setRenaming] = useState<string | null>(null)
 
-  const taken = new Set(odf.ports.map((p) => p.port))
-  const freePorts = Array.from({ length: odf.capacity }, (_, i) => i + 1).filter((p) => !taken.has(p))
-  const cable = plan.cables.find((c) => c.id === cableId)
-  const fibers = cable?.fibers.filter((f) => ATTESTABILE.has(f.status)) ?? []
-  const label = `ODF ${odf.number}${odf.name ? ` · ${odf.name}` : ''}`
-
-  async function connectAll() {
-    if (cableId === '') return setMsg('Scegli il cavo da attestare.')
-    setMsg(null)
-    const before = odf.used
-    const ok = await run(async () => {
-      const next = await api.connectOdf(projectId, odf.id, {
-        cable_id: cableId,
-        from_fiber: fiber === '' ? 1 : fiber,
-        start_port: port === '' ? 1 : port,
-      })
-      const after = next.odfs.find((o) => o.id === odf.id)?.used ?? before
-      setMsg(`Attestate ${after - before} fibre di ${cable?.code}.`)
-      return next
-    })
-    if (ok) {
-      setFiber('')
-      setPort('')
-    }
-  }
-
-  async function connectOne() {
-    if (cableId === '' || fiber === '') return setMsg('Scegli cavo e fibra (e se vuoi la porta).')
-    setMsg(null)
-    if (await run(() => api.addOdfPort(projectId, odf.id, { cable_id: cableId, fiber, port: port === '' ? null : port }))) {
-      setFiber('')
-      setPort('')
-    }
-  }
+  const all = Array.from({ length: odf.capacity }, (_, i) => i + 1)
+  const used = all.filter((p) => ports.isUsed(odf.id, p)).length
+  const shown = onlyUsed ? all.filter((p) => ports.isUsed(odf.id, p)) : all
+  const label = odfName(odf)
 
   return (
-    <section className="tray odf">
-      <div className="tray-head">
-        <strong>{label}</strong>
-        <span className={`muted small ${odf.used >= odf.capacity ? 'full' : ''}`}>
-          {odf.used}/{odf.capacity} porte
-        </span>
-        <select
-          value={odf.capacity}
-          disabled={busy}
-          title="Capienza"
-          onChange={(e) => run(() => api.updateOdf(projectId, odf.id, { capacity: Number(e.target.value) as OdfCapacity }))}
-        >
-          {ODF_CAPACITIES.map((c) => (
-            <option key={c} value={c}>
-              da {c}
-            </option>
-          ))}
-        </select>
-        <button
-          className="secondary small odf-rename"
-          disabled={busy}
-          title="Cambia il nome (o la posizione) dell'ODF"
-          onClick={() => setRenaming(renaming === null ? (odf.name ?? '') : null)}
-        >
-          {renaming !== null ? 'Chiudi' : odf.name ? '✎ Rinomina' : '✎ Dai un nome'}
+    <section className="tray odf odf-card">
+      <div className="odf-card-head">
+        <button className="link odf-toggle" onClick={() => setOpen(!open)} title={open ? 'Chiudi l’elenco delle porte' : 'Apri l’elenco delle porte'}>
+          {open ? '▾' : '▸'}
         </button>
-        <button
-          className="link danger"
-          disabled={busy}
-          title="Elimina l'ODF"
-          onClick={() => window.confirm(`Eliminare ${label} e i suoi ${odf.used} collegamenti?`) && run(() => api.deleteOdf(projectId, odf.id))}
-        >
-          Elimina
-        </button>
+        <div className="odf-title">
+          <span className="odf-kicker">▦ ODF {odf.number}</span>
+          <strong>{odf.name || 'Senza nome'}</strong>
+          <span className={`muted small ${used >= odf.capacity ? 'full' : ''}`}>
+            {used} di {odf.capacity} porte usate
+          </span>
+        </div>
+        <div className="odf-card-actions">
+          <select
+            value={odf.capacity}
+            disabled={busy}
+            title="Capienza"
+            onChange={(e) => run(() => api.updateOdf(projectId, odf.id, { capacity: Number(e.target.value) as OdfCapacity }))}
+          >
+            {ODF_CAPACITIES.map((c) => (
+              <option key={c} value={c}>
+                da {c}
+              </option>
+            ))}
+          </select>
+          <button
+            className="secondary small"
+            disabled={busy}
+            title="Cambia il nome (o la posizione) dell'ODF"
+            onClick={() => setRenaming(renaming === null ? (odf.name ?? '') : null)}
+          >
+            {renaming !== null ? 'Chiudi' : odf.name ? '✎ Rinomina' : '✎ Dai un nome'}
+          </button>
+          <button
+            className="link danger"
+            disabled={busy}
+            title="Elimina l'ODF"
+            onClick={() => window.confirm(`Eliminare ${label} e i suoi collegamenti?`) && run(() => api.deleteOdf(projectId, odf.id))}
+          >
+            Elimina
+          </button>
+        </div>
       </div>
       {renaming !== null && (
         <form
@@ -248,42 +162,361 @@ function OdfPanel({ odf, projectId, plan, busy, run }: { odf: OdfInfo } & Omit<P
         </form>
       )}
 
-      {odf.ports.length === 0 ? (
-        <p className="muted small">Nessuna fibra attestata.</p>
-      ) : (
-        <table className="splices">
-          <tbody>
-            {odf.ports.map((p) => (
-              <tr key={p.id}>
-                <td className="pos" title="Porta">
-                  {p.port}
-                </td>
-                <td>
-                  <strong>{p.end.cable_code}</strong>
-                  {p.end.toward && <span className="muted small"> → {p.end.toward}</span>}
-                  {p.notes && <div className="muted small">{p.notes}</div>}
-                </td>
-                <td>
-                  <FiberLabel f={p.end} />
-                </td>
-                <td className="actions">
-                  <button
-                    className="link danger"
-                    disabled={busy}
-                    title="Scollega la fibra dalla porta"
-                    onClick={() => run(() => api.deleteOdfPort(projectId, p.id))}
-                  >
-                    ×
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      {open && editing !== null && (
+        <PortEditor
+          key={editing}
+          odf={odf}
+          port={editing}
+          projectId={projectId}
+          plan={plan}
+          ports={ports}
+          busy={busy}
+          run={run}
+          onClose={() => setEditing(null)}
+        />
       )}
 
-      {freePorts.length > 0 && (
-        <div className="odf-connect">
+      {open && editing === null && filling && <FillPorts odf={odf} projectId={projectId} plan={plan} busy={busy} run={run} onClose={() => setFilling(false)} />}
+
+      {open && editing === null && !filling && (
+        <>
+          <div className="odf-list-tools">
+            <label className="check small">
+              <input type="checkbox" checked={onlyUsed} onChange={(e) => setOnlyUsed(e.target.checked)} /> Solo porte usate
+            </label>
+            <button className="secondary" disabled={busy} onClick={() => setFilling(true)} title="Attesta in ordine le fibre di un cavo sulle porte">
+              ☰ Riempi porte
+            </button>
+          </div>
+          {shown.length === 0 ? (
+            <p className="muted small">Nessuna porta usata.</p>
+          ) : (
+            <ul className="odf-ports">
+              {shown.map((p) => {
+                const back = ports.backAt.get(key(odf.id, p))
+                const front = ports.frontText(odf.id, p)
+                const notes = ports.frontAt.get(key(odf.id, p))?.notes
+                return (
+                  <li key={p}>
+                    <button className="odf-port" onClick={() => setEditing(p)} title={`Apri la porta ${p}`}>
+                      <span className="odf-port-num">{p}</span>
+                      <span className="odf-side">
+                        <span className="odf-side-label">Retro</span>
+                        {back ? (
+                          <span>
+                            <strong>{back.end.cable_code}</strong>
+                            {back.end.toward && <span className="muted small"> → {back.end.toward}</span>} <FiberLabel f={back.end} />
+                          </span>
+                        ) : (
+                          <span className="muted">Non collegata</span>
+                        )}
+                      </span>
+                      <span className="odf-side">
+                        <span className="odf-side-label">Fronte</span>
+                        {front ? <span>{front}</span> : <span className="muted">Non collegata</span>}
+                        {notes && <span className="muted small odf-port-notes">{notes}</span>}
+                      </span>
+                      <span className="odf-port-edit" aria-hidden>
+                        ✎
+                      </span>
+                    </button>
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+        </>
+      )}
+    </section>
+  )
+}
+
+type FrontKind = OdfPortSave['front']['kind']
+
+/** Scheda di una porta: retro (fibra del cavo), fronte e note, salvati insieme. */
+function PortEditor({ odf, port, projectId, plan, ports, busy, run, onClose }: PanelProps & { port: number; onClose: () => void }) {
+  const here = key(odf.id, port)
+  const back0 = ports.backAt.get(here)
+  const patch0 = ports.patchAt.get(here)
+  const front0 = ports.frontAt.get(here)
+
+  const [back, setBack] = useState<{ cable_id: number; fiber: number } | null>(
+    back0 ? { cable_id: back0.end.cable_id, fiber: back0.end.fiber } : null,
+  )
+  const [picking, setPicking] = useState(false)
+  const [cableId, setCableId] = useState<number | ''>(back0?.end.cable_id ?? '')
+  const [kind, setKind] = useState<FrontKind>(patch0 ? 'odf' : front0?.kind ?? 'nessuno')
+  const [oltPort, setOltPort] = useState<number | ''>(front0?.olt_port ?? '')
+  const [otherOdf, setOtherOdf] = useState<number | ''>(patch0?.other.odf_id ?? '')
+  const [otherPort, setOtherPort] = useState<number | ''>(patch0?.other.port ?? '')
+  const [splitterId, setSplitterId] = useState<number | ''>(front0?.splitter_id ?? plan.splitters[0]?.id ?? '')
+  const [splitterPort, setSplitterPort] = useState<number | ''>(front0?.splitter_port ?? '')
+  const [notes, setNotes] = useState(front0?.notes ?? '')
+  const [msg, setMsg] = useState<string | null>(null)
+
+  const cable = plan.cables.find((c) => c.id === cableId)
+  const fiberChoices = cable?.fibers.filter((f) => ATTESTABILE.has(f.status) || (back0 && back0.end.cable_id === cable.id && back0.end.fiber === f.fiber)) ?? []
+  const backCable = back ? plan.cables.find((c) => c.id === back.cable_id) : undefined
+  const backFiber = backCable?.fibers.find((f) => f.fiber === back?.fiber)
+
+  // PON: porte già sul fronte di un'altra porta ODF del nodo.
+  const ponTaken = new Map<number, string>()
+  for (const o of plan.odfs)
+    for (const f of o.fronts)
+      if (f.kind === 'pon' && f.olt_port !== null && key(o.id, f.port) !== here) ponTaken.set(f.olt_port, `${odfName(o)} porta ${f.port}`)
+  const ponTarget = new Map(plan.pon_ports.map((x) => [x.port, x.target]))
+  const ponMax = Math.max(64, ...plan.pon_ports.map((x) => x.port + 8), ...[...ponTaken.keys()].map((n) => n + 8))
+
+  const target = plan.odfs.find((o) => o.id === otherOdf)
+  const splitter = plan.splitters.find((s) => s.id === splitterId)
+  const splitterTaken = new Map<string, string>()
+  for (const o of plan.odfs)
+    for (const f of o.fronts)
+      if (f.kind === 'splitter' && key(o.id, f.port) !== here) splitterTaken.set(`${f.splitter_id}:${f.splitter_port}`, `${odfName(o)} porta ${f.port}`)
+
+  function otherPortBusy(o: OdfInfo, p: number): string | null {
+    if (o.id === odf.id && p === port) return 'questa porta'
+    const pa = ports.patchAt.get(key(o.id, p))
+    if (pa && key(pa.other.odf_id, pa.other.port) !== here) return 'ha già una bretella'
+    if (ports.frontAt.get(key(o.id, p))?.kind) return 'fronte già collegato'
+    return null
+  }
+
+  async function save() {
+    let front: OdfPortSave['front'] = { kind: 'nessuno' }
+    if (kind === 'pon') {
+      if (oltPort === '') return setMsg('Scegli la porta PON.')
+      front = { kind, olt_port: oltPort }
+    } else if (kind === 'odf') {
+      if (otherOdf === '' || otherPort === '') return setMsg("Scegli l'ODF e la porta.")
+      front = { kind, odf_id: otherOdf, port: otherPort }
+    } else if (kind === 'splitter') {
+      if (splitterId === '' || splitterPort === '') return setMsg('Scegli lo splitter e la sua porta.')
+      front = { kind, splitter_id: splitterId, splitter_port: splitterPort }
+    }
+    setMsg(null)
+    if (await run(() => api.saveOdfPort(projectId, odf.id, port, { back, front, notes: notes.trim() || null }))) onClose()
+  }
+
+  return (
+    <div className="odf-port-editor">
+      <button className="link odf-back" onClick={onClose}>
+        ‹ Porte
+      </button>
+      <h4>Porta {port}</h4>
+
+      <div className="odf-field">
+        <div className="odf-field-label">Retro</div>
+        {back ? (
+          <p className="odf-current">
+            <strong>{backCable?.code ?? back0?.end.cable_code}</strong>
+            {backCable?.toward && <span className="muted small"> → {backCable.toward}</span>}{' '}
+            {backFiber ? <FiberLabel f={backFiber} /> : `F${back.fiber}`}
+          </p>
+        ) : (
+          <p className="muted odf-current">Non collegata</p>
+        )}
+        {picking ? (
+          <div className="row odf-pick">
+            <select
+              value={cableId}
+              onChange={(e) => {
+                setCableId(e.target.value ? Number(e.target.value) : '')
+              }}
+            >
+              <option value="">Cavo in arrivo…</option>
+              {plan.cables.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.code} ({c.fiber_count} fo){c.toward ? ` → ${c.toward}` : ''}
+                </option>
+              ))}
+            </select>
+            <select
+              value={back && back.cable_id === cableId ? back.fiber : ''}
+              disabled={cableId === ''}
+              onChange={(e) => {
+                if (e.target.value && cableId !== '') {
+                  setBack({ cable_id: cableId, fiber: Number(e.target.value) })
+                  setPicking(false)
+                }
+              }}
+            >
+              <option value="">{cableId === '' ? 'Fibra…' : `Fibra (${fiberChoices.length} libere)`}</option>
+              {fiberChoices.map((f) => (
+                <option key={f.fiber} value={f.fiber}>
+                  T{f.tube} {f.tube_color} · F{f.fiber} {f.color}
+                </option>
+              ))}
+            </select>
+            <button className="secondary" onClick={() => setPicking(false)}>
+              Annulla
+            </button>
+          </div>
+        ) : (
+          <div className="row">
+            <button className="secondary" onClick={() => setPicking(true)}>
+              {back ? 'Cambia fibra' : 'Scegli una fibra'}
+            </button>
+            {back && (
+              <button className="link danger" onClick={() => setBack(null)}>
+                Scollega la fibra
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+
+      <div className="odf-field">
+        <div className="odf-field-label">Fronte</div>
+        <select value={kind} onChange={(e) => setKind(e.target.value as FrontKind)}>
+          <option value="nessuno">Nessuno</option>
+          <option value="pon">Porta PON</option>
+          <option value="odf">Porta di un altro ODF (bretella)</option>
+          <option value="splitter" disabled={plan.splitters.length === 0}>
+            Porta di splitter{plan.splitters.length === 0 ? ' (nessuno splitter nel nodo)' : ''}
+          </option>
+        </select>
+        {kind === 'pon' && (
+          <select value={oltPort} onChange={(e) => setOltPort(e.target.value ? Number(e.target.value) : '')}>
+            <option value="">Porta PON dell'OLT…</option>
+            {Array.from({ length: ponMax }, (_, i) => i + 1).map((n) => (
+              <option key={n} value={n} disabled={ponTaken.has(n)}>
+                Porta PON {n}
+                {ponTarget.has(n) ? ` → ${ponTarget.get(n)}` : ''}
+                {ponTaken.has(n) ? ` (già su ${ponTaken.get(n)})` : ''}
+              </option>
+            ))}
+          </select>
+        )}
+        {kind === 'odf' && (
+          <div className="row odf-pick">
+            <select
+              value={otherOdf}
+              onChange={(e) => {
+                setOtherOdf(e.target.value ? Number(e.target.value) : '')
+                setOtherPort('')
+              }}
+            >
+              <option value="">ODF…</option>
+              {plan.odfs.map((o) => (
+                <option key={o.id} value={o.id}>
+                  {odfName(o)}
+                  {o.id === odf.id ? ' (questo)' : ''}
+                </option>
+              ))}
+            </select>
+            <select value={otherPort} disabled={!target} onChange={(e) => setOtherPort(e.target.value ? Number(e.target.value) : '')}>
+              <option value="">Porta…</option>
+              {target &&
+                Array.from({ length: target.capacity }, (_, i) => i + 1).map((p) => {
+                  const why = otherPortBusy(target, p)
+                  const fiber = ports.backAt.get(key(target.id, p))
+                  return (
+                    <option key={p} value={p} disabled={!!why}>
+                      Porta {p}
+                      {fiber ? ` (${fiber.end.cable_code} F${fiber.end.fiber} ${fiber.end.color})` : ''}
+                      {why ? ` · ${why}` : ''}
+                    </option>
+                  )
+                })}
+            </select>
+          </div>
+        )}
+        {kind === 'splitter' && (
+          <div className="row odf-pick">
+            <select
+              value={splitterId}
+              onChange={(e) => {
+                setSplitterId(e.target.value ? Number(e.target.value) : '')
+                setSplitterPort('')
+              }}
+            >
+              {plan.splitters.map((s) => (
+                <option key={s.id} value={s.id}>
+                  Splitter {s.number} (1:{s.ratio})
+                </option>
+              ))}
+            </select>
+            <select value={splitterPort} disabled={!splitter} onChange={(e) => setSplitterPort(e.target.value === '' ? '' : Number(e.target.value))}>
+              <option value="">Porta dello splitter…</option>
+              {splitter &&
+                Array.from({ length: splitter.ratio + 1 }, (_, i) => i).map((n) => {
+                  const taken = splitterTaken.get(`${splitter.id}:${n}`)
+                  const info = n === 0 ? splitter.input?.source : splitter.outputs.find((o) => o.output === n)?.target
+                  return (
+                    <option key={n} value={n} disabled={!!taken}>
+                      {n === 0 ? 'Ingresso' : `Uscita ${n}`}
+                      {info ? ` · ${info}` : ''}
+                      {taken ? ` (già su ${taken})` : ''}
+                    </option>
+                  )
+                })}
+            </select>
+          </div>
+        )}
+      </div>
+
+      <div className="odf-field">
+        <div className="odf-field-label">Note</div>
+        <textarea rows={3} value={notes} maxLength={500} onChange={(e) => setNotes(e.target.value)} placeholder="Es. bretella gialla 2 m, OLT slot 1" />
+      </div>
+
+      {msg && <p className="error small">{msg}</p>}
+      <div className="row end odf-editor-actions">
+        <button className="secondary" onClick={onClose}>
+          Annulla
+        </button>
+        <button disabled={busy} onClick={save}>
+          Salva
+        </button>
+      </div>
+    </div>
+  )
+}
+
+/** Riempi porte: attesta in ordine le fibre libere di un cavo sulle porte libere, da una fibra e una porta. */
+function FillPorts({ odf, projectId, plan, busy, run, onClose }: Omit<PanelProps, 'ports'> & { onClose: () => void }) {
+  const [cableId, setCableId] = useState<number | ''>('')
+  const [fiber, setFiber] = useState<number | ''>('')
+  const [port, setPort] = useState<number | ''>('')
+  const [count, setCount] = useState<number | ''>('')
+  const [msg, setMsg] = useState<string | null>(null)
+
+  const taken = new Set(odf.ports.map((p) => p.port))
+  const freePorts = Array.from({ length: odf.capacity }, (_, i) => i + 1).filter((p) => !taken.has(p))
+  const cable = plan.cables.find((c) => c.id === cableId)
+  const fibers = cable?.fibers.filter((f) => ATTESTABILE.has(f.status)) ?? []
+
+  async function fill() {
+    if (cableId === '') return setMsg('Scegli il cavo.')
+    setMsg(null)
+    const before = odf.used
+    await run(async () => {
+      const next = await api.connectOdf(projectId, odf.id, {
+        cable_id: cableId,
+        from_fiber: fiber === '' ? 1 : fiber,
+        start_port: port === '' ? 1 : port,
+        count: count === '' ? null : count,
+      })
+      const after = next.odfs.find((o) => o.id === odf.id)?.used ?? before
+      setMsg(`✓ Attestate ${after - before} fibre di ${cable?.code} sul retro.`)
+      return next
+    })
+  }
+
+  return (
+    <div className="odf-port-editor">
+      <button className="link odf-back" onClick={onClose}>
+        ‹ Porte
+      </button>
+      <h4>Riempi porte</h4>
+      <p className="muted small">
+        Attesta sul retro, in ordine, le fibre libere di un cavo sulle porte libere ({freePorts.length}). Il fronte e le note si danno
+        poi porta per porta.
+      </p>
+      <div className="odf-fill">
+        <label>
+          Cavo
           <select
             value={cableId}
             onChange={(e) => {
@@ -298,31 +531,50 @@ function OdfPanel({ odf, projectId, plan, busy, run }: { odf: OdfInfo } & Omit<P
               </option>
             ))}
           </select>
+        </label>
+        <label>
+          Dalla fibra
           <select value={fiber} disabled={cableId === ''} onChange={(e) => setFiber(e.target.value ? Number(e.target.value) : '')}>
-            <option value="">{cableId === '' ? 'Fibra…' : `Dalla prima libera (${fibers.length})`}</option>
+            <option value="">{cableId === '' ? '—' : `Prima libera (${fibers.length} libere)`}</option>
             {fibers.map((f) => (
               <option key={f.fiber} value={f.fiber}>
                 T{f.tube} {f.tube_color} · F{f.fiber} {f.color}
               </option>
             ))}
           </select>
+        </label>
+        <label>
+          Dalla porta
           <select value={port} onChange={(e) => setPort(e.target.value ? Number(e.target.value) : '')}>
-            <option value="">Prima porta libera</option>
+            <option value="">Prima libera</option>
             {freePorts.map((p) => (
               <option key={p} value={p}>
                 Porta {p}
               </option>
             ))}
           </select>
-          <button className="secondary" disabled={busy || cableId === ''} onClick={connectAll} title="Attesta in ordine tutte le fibre libere del cavo">
-            Collega tutto il cavo
-          </button>
-          <button disabled={busy || cableId === '' || fiber === ''} onClick={connectOne} title="Attesta solo la fibra scelta">
-            Collega la fibra
-          </button>
-        </div>
-      )}
-      {msg && <p className="muted small">{msg}</p>}
-    </section>
+        </label>
+        <label>
+          Quante
+          <input
+            type="number"
+            min={1}
+            max={144}
+            placeholder="Tutte"
+            value={count}
+            onChange={(e) => setCount(e.target.value ? Math.max(1, Number(e.target.value)) : '')}
+          />
+        </label>
+      </div>
+      {msg && <p className={msg.startsWith('✓') ? 'ok small' : 'error small'}>{msg}</p>}
+      <div className="row end odf-editor-actions">
+        <button className="secondary" onClick={onClose}>
+          Chiudi
+        </button>
+        <button disabled={busy || cableId === '' || freePorts.length === 0} onClick={fill}>
+          Riempi
+        </button>
+      </div>
+    </div>
   )
 }

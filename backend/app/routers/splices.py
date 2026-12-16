@@ -8,13 +8,14 @@ from fastapi.responses import StreamingResponse
 from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.models import Building, Cable, Closure, Link, Node, Odf, OdfPatch, OdfPort, Splice, SpliceTray, Splitter, User
+from app.models import Building, Cable, Closure, Link, Node, Odf, OdfFront, OdfPatch, OdfPort, Splice, SpliceTray, Splitter, User
 from app.routers.fiber import _node
 from app.schemas import (
-    ClosureIn, ClosureUpdate, OdfConnectIn, OdfIn, OdfPatchIn, OdfPortIn, OdfUpdate, SpliceCreate, SpliceUpdate, TrayIn, TrayUpdate,
+    ClosureIn, ClosureUpdate, OdfConnectIn, OdfIn, OdfPatchIn, OdfPortIn, OdfPortSave, OdfUpdate, SpliceCreate, SpliceUpdate, TrayIn, TrayUpdate,
 )
 from app.security import get_current_user
 from app.services import splices as svc
@@ -171,6 +172,27 @@ def node_splice_plan(db: Session, node: Node) -> dict:
 
     patches = list(db.scalars(select(OdfPatch).where(OdfPatch.node_id == node.id).order_by(OdfPatch.id)))
     splitter_list = node_splitters(db, node, end, codes)
+    splitter_by_id = {sp["id"]: sp for sp in splitter_list}
+    pon_targets = {
+        lk.olt_port: _splitter_name(db.get(Splitter, lk.target_splitter_id), codes)
+        for lk in db.scalars(select(Link).where(Link.source_node_id == node.id, Link.olt_port.is_not(None)))
+    }
+    fronts_by_odf: dict[int, list[OdfFront]] = {}
+    for f in db.scalars(
+        select(OdfFront).join(Odf, Odf.id == OdfFront.odf_id).where(Odf.node_id == node.id).order_by(OdfFront.port)
+    ):
+        fronts_by_odf.setdefault(f.odf_id, []).append(f)
+    notes_at = {(f.odf_id, f.port): f.notes for fs in fronts_by_odf.values() for f in fs}
+
+    def front_label(f: OdfFront) -> str | None:
+        if f.kind == "pon":
+            target = pon_targets.get(f.olt_port)
+            return f"Porta PON {f.olt_port}" + (f" → {target}" if target else "")
+        if f.kind == "splitter":
+            sp = splitter_by_id.get(f.splitter_id)
+            name = f"Splitter {sp['number']} (1:{sp['ratio']})" if sp else "Splitter"
+            return f"{name} · " + ("ingresso" if f.splitter_port == 0 else f"uscita {f.splitter_port}")
+        return None
     units_served = db.scalar(select(func.coalesce(func.sum(Building.units), 0)).where(Building.pte_node_id == node.id)) or 0
     return {
         "node_id": node.id,
@@ -222,12 +244,18 @@ def node_splice_plan(db: Session, node: Node) -> dict:
                 "name": o.name,
                 "used": len(ports_by_odf.get(o.id, [])),
                 "ports": [
-                    {"id": p.id, "port": p.port, "notes": p.notes, "end": end(p.cable_id, p.fiber)}
+                    {"id": p.id, "port": p.port, "notes": notes_at.get((o.id, p.port)), "end": end(p.cable_id, p.fiber)}
                     for p in ports_by_odf.get(o.id, [])
+                ],
+                "fronts": [
+                    {"port": f.port, "kind": f.kind, "olt_port": f.olt_port, "splitter_id": f.splitter_id,
+                     "splitter_port": f.splitter_port, "label": front_label(f), "notes": f.notes}
+                    for f in fronts_by_odf.get(o.id, [])
                 ],
             }
             for o in odf_list
         ],
+        "pon_ports": [{"port": k, "target": v} for k, v in sorted(pon_targets.items())],
         "patches": [
             {"id": x.id, "notes": x.notes, "a": port_ref(x.odf_a_id, x.port_a), "b": port_ref(x.odf_b_id, x.port_b)}
             for x in patches
@@ -477,6 +505,7 @@ def update_odf(project_id: int, odf_id: int, data: OdfUpdate, _: User = Depends(
             db.scalar(select(func.max(OdfPort.port)).where(OdfPort.odf_id == odf.id)) or 0,
             db.scalar(select(func.max(OdfPatch.port_a)).where(OdfPatch.odf_a_id == odf.id)) or 0,
             db.scalar(select(func.max(OdfPatch.port_b)).where(OdfPatch.odf_b_id == odf.id)) or 0,
+            db.scalar(select(func.max(OdfFront.port)).where(OdfFront.odf_id == odf.id, OdfFront.kind.is_not(None))) or 0,
         )
         if data.capacity < highest:
             raise HTTPException(status_code=409, detail=f"L'{_odf_label(odf)} usa già la porta {highest}: libera prima quelle porte")
@@ -518,7 +547,13 @@ def add_odf_port(project_id: int, odf_id: int, data: OdfPortIn, _: User = Depend
         raise HTTPException(status_code=422, detail=f"L'{_odf_label(odf)} ha {odf.capacity} porte")
     if db.scalar(select(OdfPort.id).where(OdfPort.odf_id == odf.id, OdfPort.port == port)):
         raise HTTPException(status_code=409, detail=f"La porta {port} dell'{_odf_label(odf)} è occupata")
-    db.add(OdfPort(odf_id=odf.id, port=port, cable_id=data.cable_id, fiber=data.fiber, notes=data.notes))
+    db.add(OdfPort(odf_id=odf.id, port=port, cable_id=data.cable_id, fiber=data.fiber))
+    if data.notes and data.notes.strip():
+        row = db.scalar(select(OdfFront).where(OdfFront.odf_id == odf.id, OdfFront.port == port))
+        if row is None:
+            db.add(OdfFront(odf_id=odf.id, port=port, notes=data.notes.strip()))
+        else:
+            row.notes = data.notes.strip()
     db.commit()
     return node_splice_plan(db, node)
 
@@ -584,6 +619,118 @@ def delete_odf_patch(project_id: int, patch_id: int, _: User = Depends(get_curre
     return node_splice_plan(db, node)
 
 
+def _patch_at(db: Session, odf_id: int, port: int) -> OdfPatch | None:
+    return db.scalar(
+        select(OdfPatch).where(
+            ((OdfPatch.odf_a_id == odf_id) & (OdfPatch.port_a == port)) | ((OdfPatch.odf_b_id == odf_id) & (OdfPatch.port_b == port))
+        )
+    )
+
+
+@router.put("/odfs/{odf_id}/ports/{port}")
+def save_odf_port(
+    project_id: int, odf_id: int, port: int, data: OdfPortSave, _: User = Depends(get_current_user), db: Session = Depends(get_db)
+) -> dict:
+    """Salva una porta ODF come nella sua scheda: retro (la fibra del cavo), fronte (porta PON, porta di un altro ODF
+    con una bretella, porta di splitter o niente) e note. Se qualcosa non va non cambia nulla."""
+    odf = _odf(db, project_id, odf_id)
+    node = db.get(Node, odf.node_id)
+    if not 1 <= port <= odf.capacity:
+        raise HTTPException(status_code=422, detail=f"L'{_odf_label(odf)} ha {odf.capacity} porte")
+    here = f"porta {port} dell'{_odf_label(odf)}"
+    odf_ids = [o.id for o in svc.odfs(db, node.id)]
+    front = data.front
+
+    # Retro: la fibra del cavo attestata sulla porta.
+    current = db.scalar(select(OdfPort).where(OdfPort.odf_id == odf.id, OdfPort.port == port))
+    wanted = (data.back.cable_id, data.back.fiber) if data.back else None
+    if current is not None and (current.cable_id, current.fiber) != wanted:
+        db.delete(current)
+        db.flush()
+        current = None
+    if wanted is not None and current is None:
+        cable = next((c for c in svc.node_cables(db, node) if c.id == wanted[0]), None)
+        if cable is None:
+            raise HTTPException(status_code=422, detail="Il cavo non arriva in questo nodo")
+        if wanted[1] > cable.fiber_count:
+            raise HTTPException(status_code=422, detail=f"Il cavo {cable.code} ha {cable.fiber_count} fibre")
+        try:
+            svc.check_odf_fiber(db, node, wanted)
+        except svc.SpliceError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        db.add(OdfPort(odf_id=odf.id, port=port, cable_id=wanted[0], fiber=wanted[1]))
+
+    # Fronte verso un altro ODF: è una bretella.
+    patch = _patch_at(db, odf.id, port)
+    if front.kind == "odf":
+        if front.odf_id is None or front.port is None:
+            raise HTTPException(status_code=422, detail="Scegli l'ODF e la porta da collegare")
+        other = _odf(db, project_id, front.odf_id)
+        if other.node_id != node.id:
+            raise HTTPException(status_code=422, detail="Le bretelle collegano ODF dello stesso nodo")
+        if front.port > other.capacity:
+            raise HTTPException(status_code=422, detail=f"L'{_odf_label(other)} ha {other.capacity} porte")
+        if (other.id, front.port) == (odf.id, port):
+            raise HTTPException(status_code=422, detail="Una bretella collega due porte diverse")
+        ends = {(patch.odf_a_id, patch.port_a), (patch.odf_b_id, patch.port_b)} if patch else set()
+        if (other.id, front.port) not in ends:
+            if patch is not None:
+                db.delete(patch)
+                db.flush()
+            there = f"La porta {front.port} dell'{_odf_label(other)}"
+            if _patch_at(db, other.id, front.port):
+                raise HTTPException(status_code=409, detail=f"{there} ha già una bretella")
+            busy = db.scalar(select(OdfFront).where(OdfFront.odf_id == other.id, OdfFront.port == front.port, OdfFront.kind.is_not(None)))
+            if busy is not None:
+                raise HTTPException(status_code=409, detail=f"{there} ha già il fronte collegato")
+            db.add(OdfPatch(node_id=node.id, odf_a_id=odf.id, port_a=port, odf_b_id=other.id, port_b=front.port))
+    elif patch is not None:
+        db.delete(patch)
+        db.flush()
+
+    # Fronte verso una porta PON o uno splitter, e note.
+    kind = front.kind if front.kind in ("pon", "splitter") else None
+    row = db.scalar(select(OdfFront).where(OdfFront.odf_id == odf.id, OdfFront.port == port))
+    olt_port = splitter_id = splitter_port = None
+    if kind == "pon":
+        if front.olt_port is None:
+            raise HTTPException(status_code=422, detail="Scegli la porta PON")
+        olt_port = front.olt_port
+        clash = db.scalar(
+            select(OdfFront).where(OdfFront.odf_id.in_(odf_ids), OdfFront.kind == "pon", OdfFront.olt_port == olt_port)
+        )
+        if clash is not None and clash is not row:
+            o = db.get(Odf, clash.odf_id)
+            raise HTTPException(status_code=409, detail=f"La porta PON {olt_port} è già sulla porta {clash.port} dell'{_odf_label(o)}")
+    elif kind == "splitter":
+        sp = db.get(Splitter, front.splitter_id) if front.splitter_id is not None else None
+        if sp is None or sp.node_id != node.id:
+            raise HTTPException(status_code=422, detail="Scegli uno splitter di questo nodo")
+        if front.splitter_port is None or front.splitter_port > sp.ratio:
+            raise HTTPException(status_code=422, detail=f"Lo splitter 1:{sp.ratio} ha l'ingresso e {sp.ratio} uscite")
+        splitter_id, splitter_port = sp.id, front.splitter_port
+        clash = db.scalar(select(OdfFront).where(OdfFront.splitter_id == sp.id, OdfFront.splitter_port == splitter_port))
+        if clash is not None and clash is not row:
+            o = db.get(Odf, clash.odf_id)
+            what = "L'ingresso" if splitter_port == 0 else f"L'uscita {splitter_port}"
+            raise HTTPException(status_code=409, detail=f"{what} dello splitter è già sulla porta {clash.port} dell'{_odf_label(o)}")
+    notes = (data.notes or "").strip() or None
+    if kind is None and notes is None:
+        if row is not None:
+            db.delete(row)
+    else:
+        if row is None:
+            row = OdfFront(odf_id=odf.id, port=port)
+            db.add(row)
+        row.kind, row.olt_port, row.splitter_id, row.splitter_port, row.notes = kind, olt_port, splitter_id, splitter_port, notes
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail=f"Non riesco a salvare la {here}: è cambiata nel frattempo") from exc
+    return node_splice_plan(db, node)
+
+
 @router.delete("/odf-ports/{port_id}")
 def delete_odf_port(project_id: int, port_id: int, _: User = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
     port = db.get(OdfPort, port_id)
@@ -617,7 +764,7 @@ def splice_plan_rows(plan: dict) -> list[list]:
     return rows
 
 
-ODF_HEADERS = ["ODF", "Porta", "Cavo", "Verso", "Tubetto", "Fibra", "Bretella verso", "Note"]
+ODF_HEADERS = ["ODF", "Porta", "Cavo", "Verso", "Tubetto", "Fibra", "Fronte", "Note"]
 
 
 def _port_name(ref: dict) -> str:
@@ -626,7 +773,8 @@ def _port_name(ref: dict) -> str:
 
 
 def odf_port_list(plan: dict) -> list[tuple[dict, dict | None, dict | None]]:
-    """(ODF, porta con fibra o None, porta collegata dalla bretella o None) per ogni porta occupata o con bretella."""
+    """(ODF, porta con fibra o None, porta collegata dalla bretella o None) per ogni porta usata: fibra sul retro,
+    bretella o altro sul fronte, note."""
     patch_of: dict[tuple[int, int], tuple[dict, str | None]] = {}
     for x in plan.get("patches", []):
         patch_of[(x["a"]["odf_id"], x["a"]["port"])] = (x["b"], x["notes"])
@@ -634,8 +782,13 @@ def odf_port_list(plan: dict) -> list[tuple[dict, dict | None, dict | None]]:
     out = []
     for o in plan.get("odfs", []):
         fibers = {p["port"]: p for p in o["ports"]}
-        for port in sorted(set(fibers) | {k[1] for k in patch_of if k[0] == o["id"]}):
-            out.append((o, fibers.get(port) or {"port": port, "end": None, "notes": None}, patch_of.get((o["id"], port))))
+        fronts = {f["port"]: f for f in o.get("fronts", [])}
+        for port in sorted(set(fibers) | set(fronts) | {k[1] for k in patch_of if k[0] == o["id"]}):
+            f = fronts.get(port)
+            p = dict(fibers.get(port) or {"port": port, "end": None})
+            p["notes"] = f["notes"] if f else None
+            p["front"] = f["label"] if f else None
+            out.append((o, p, patch_of.get((o["id"], port))))
     return out
 
 
@@ -649,7 +802,7 @@ def odf_plan_rows(plan: dict) -> list[list]:
             label, p["port"],
             e["cable_code"] if e else "—", e["toward"] if e else "",
             f"T{e['tube']} {e['tube_color']}" if e else "", f"F{e['fiber']} {e['color']}" if e else "",
-            _port_name(patch[0]) if patch else "", notes,
+            ("Bretella → " + _port_name(patch[0])) if patch else (p.get("front") or ""), notes,
         ])
     return rows
 

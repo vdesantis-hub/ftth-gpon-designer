@@ -1465,6 +1465,187 @@ fieldset.plain {
   }
 }
 
+/* ODF: elenco delle porte (retro · fronte) e scheda della porta */
+.odf-card {
+  padding: 10px 12px;
+}
+.odf-card-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+.odf-toggle {
+  font-size: 16px;
+  line-height: 1.4;
+  width: 18px;
+}
+.odf-title {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.odf-kicker {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--accent);
+}
+.odf-title strong {
+  font-size: 16px;
+}
+.odf-title .full {
+  color: var(--danger);
+}
+.odf-card-actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.odf-card-actions select {
+  padding: 4px 8px;
+  font-size: 13px;
+}
+.odf-list-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 10px 0 8px;
+}
+.odf-list-tools label.check {
+  margin: 0;
+}
+ul.odf-ports {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 460px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+button.odf-port {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) minmax(0, 1fr) 22px;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px 8px 8px;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: none;
+  text-align: left;
+  font-weight: 400;
+}
+button.odf-port:hover:not(:disabled) {
+  background: var(--surface-2);
+  border-color: var(--border-strong);
+  filter: none;
+  box-shadow: var(--shadow-sm);
+}
+.odf-port-num {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 32px;
+  border-radius: 6px;
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-weight: 700;
+}
+.odf-side {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  min-width: 0;
+  font-size: 14px;
+}
+.odf-side-label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.odf-port-notes {
+  flex-basis: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.odf-port-edit {
+  color: var(--muted);
+  font-size: 16px;
+  text-align: right;
+}
+.odf-port-editor {
+  margin-top: 10px;
+  padding-top: 4px;
+}
+.odf-port-editor h4 {
+  margin: 8px 0 10px;
+  font-size: 18px;
+}
+.odf-back {
+  font-size: 15px;
+}
+.odf-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+.odf-field-label {
+  font-weight: 600;
+}
+.odf-current {
+  margin: 0;
+}
+.odf-field textarea {
+  width: 100%;
+  font: inherit;
+}
+.odf-pick select {
+  min-width: 0;
+  flex: 1 1 200px;
+}
+.odf-editor-actions {
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+}
+.odf-fill {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 0.7fr);
+  gap: 8px;
+}
+.odf-fill label {
+  margin-bottom: 4px;
+}
+.odf-fill select,
+.odf-fill input {
+  width: 100%;
+  min-width: 0;
+}
+@media (max-width: 900px) {
+  button.odf-port {
+    grid-template-columns: 34px minmax(0, 1fr) 18px;
+  }
+  button.odf-port .odf-side:nth-of-type(3) {
+    grid-column: 2;
+  }
+  .odf-fill {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+
 /* Ricerca di vie e civici sulla mappa */
 .map-search {
   position: absolute;

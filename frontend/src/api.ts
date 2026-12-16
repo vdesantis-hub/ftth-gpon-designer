@@ -360,6 +360,8 @@ export const api = {
     request<SplicePlan>(`/projects/${projectId}/nodes/${nodeId}/odf-patches`, { method: 'POST', body: JSON.stringify(body) }),
   deleteOdfPatch: (projectId: number, patchId: number) =>
     request<SplicePlan>(`/projects/${projectId}/odf-patches/${patchId}`, { method: 'DELETE' }),
+  saveOdfPort: (projectId: number, odfId: number, port: number, body: OdfPortSave) =>
+    request<SplicePlan>(`/projects/${projectId}/odfs/${odfId}/ports/${port}`, { method: 'PUT', body: JSON.stringify(body) }),
   deleteOdfPort: (projectId: number, portId: number) =>
     request<SplicePlan>(`/projects/${projectId}/odf-ports/${portId}`, { method: 'DELETE' }),
   downloadSplices: (projectId: number, nodeId: number) =>
@@ -457,6 +459,30 @@ export interface OdfInfo {
   name: string | null
   used: number
   ports: { id: number; port: number; notes: string | null; end: SpliceEnd }[]
+  /** Fronte delle porte collegato a una porta PON o a uno splitter del nodo, e note delle porte. Le bretelle verso
+   *  altre porte ODF stanno in SplicePlan.patches. */
+  fronts: OdfFrontInfo[]
+}
+
+export interface OdfFrontInfo {
+  port: number
+  kind: 'pon' | 'splitter' | null
+  olt_port: number | null
+  splitter_id: number | null
+  /** 0 = ingresso, 1..n = uscite. */
+  splitter_port: number | null
+  label: string | null
+  notes: string | null
+}
+
+export interface OdfPortSave {
+  back: { cable_id: number; fiber: number } | null
+  front:
+    | { kind: 'nessuno' }
+    | { kind: 'pon'; olt_port: number }
+    | { kind: 'odf'; odf_id: number; port: number }
+    | { kind: 'splitter'; splitter_id: number; splitter_port: number }
+  notes: string | null
 }
 
 export interface OdfPortRef {
@@ -525,6 +551,8 @@ export interface SplicePlan {
   node_code: string | null
   odfs: OdfInfo[]
   patches: OdfPatch[]
+  /** Porte PON dell'OLT di questo nodo che alimentano uno splitter nel progetto. */
+  pon_ports: { port: number; target: string }[]
   node_kind: string
   /** Si possono mettere muffole dentro il nodo (pozzetto, palo, armadio, PTE, POP). */
   can_have_closures: boolean
@@ -647,7 +675,7 @@ export interface AreaStatusSummary {
 
 export type HistoryTable =
   | 'nodes' | 'routes' | 'ducts' | 'cables' | 'cable_routes' | 'splitters' | 'links' | 'link_fibers'
-  | 'buildings' | 'splice_trays' | 'splices' | 'odfs' | 'odf_ports' | 'odf_patches'
+  | 'buildings' | 'splice_trays' | 'splices' | 'odfs' | 'odf_ports' | 'odf_patches' | 'odf_fronts' | 'closures'
 
 export interface ChangeSet {
   id: number

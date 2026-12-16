@@ -394,6 +394,31 @@ class OdfPatchIn(BaseModel):
     notes: str | None = Field(default=None, max_length=500)
 
 
+class OdfFiberRef(BaseModel):
+    cable_id: int
+    fiber: int = Field(ge=1)
+
+
+class OdfFrontIn(BaseModel):
+    """Cosa è collegato al fronte della porta: niente, una porta PON dell'OLT del nodo, la porta di un altro ODF
+    del nodo (bretella) o una porta di splitter del nodo (splitter_port 0 = ingresso, 1..n = uscite)."""
+
+    kind: Literal["nessuno", "pon", "odf", "splitter"] = "nessuno"
+    olt_port: int | None = Field(default=None, ge=1, le=1024)
+    odf_id: int | None = None
+    port: int | None = Field(default=None, ge=1)
+    splitter_id: int | None = None
+    splitter_port: int | None = Field(default=None, ge=0)
+
+
+class OdfPortSave(BaseModel):
+    """Salva in una volta una porta ODF: retro (fibra del cavo o niente), fronte e note."""
+
+    back: OdfFiberRef | None = None
+    front: OdfFrontIn = OdfFrontIn()
+    notes: str | None = Field(default=None, max_length=500)
+
+
 # --- documentazione di un'area ------------------------------------------------
 
 DocSection = Literal["tavola", "distinta", "edifici", "giunzioni", "controlli"]

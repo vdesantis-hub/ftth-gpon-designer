@@ -271,3 +271,71 @@ def test_plan_lists_node_splitters(client, net):  # noqa: F811
     assert plan["units_served"] == 0
     # Nel pozzetto non ci sono splitter.
     assert client.get(_url(net, f"/nodes/{ids['Z']}/splices"), headers=h).json()["splitters"] == []
+
+
+def test_odf_port_card(client, net, tecnico_headers, lettore_headers):  # noqa: F811
+    """Scheda della porta ODF: retro (fibra), fronte (porta PON, altro ODF, splitter) e note salvati insieme."""
+    h, ids = net["h"], net["ids"]
+    p = ids["P"]
+    c1, _, _, _ = _setup(client, net)  # la porta PON 1 del POP alimenta lo splitter dell'armadio
+    sp = _splitter(client, net, "P", ratio=4)
+    plan = _post(client, h, _url(net, f"/nodes/{p}/odfs"), {"capacity": 12, "name": "Sala"})
+    plan = _post(client, h, _url(net, f"/nodes/{p}/odfs"), {"capacity": 12})
+    o1, o2 = plan["odfs"][0]["id"], plan["odfs"][1]["id"]
+    assert [x["port"] for x in plan["pon_ports"]] == [1]
+
+    def save(odf, port, body, expected=200, headers=h):
+        r = client.put(_url(net, f"/odfs/{odf}/ports/{port}"), json=body, headers=headers)
+        assert r.status_code == expected, r.text
+        return r.json()
+
+    # Retro + fronte PON + note in una volta.
+    plan = save(o1, 1, {"back": {"cable_id": c1, "fiber": 1}, "front": {"kind": "pon", "olt_port": 1}, "notes": "OLT slot 1"})
+    odf = plan["odfs"][0]
+    assert odf["used"] == 1 and odf["ports"][0]["end"]["fiber"] == 1 and odf["ports"][0]["notes"] == "OLT slot 1"
+    f = odf["fronts"][0]
+    assert (f["port"], f["kind"], f["olt_port"]) == (1, "pon", 1) and f["label"].startswith("Porta PON 1 → splitter 1:8")
+    # La stessa porta PON non va su due porte; la stessa fibra nemmeno.
+    assert "già sulla porta 1" in client.put(_url(net, f"/odfs/{o1}/ports/2"), json={"front": {"kind": "pon", "olt_port": 1}}, headers=h).json()["detail"]
+    save(o1, 2, {"back": {"cable_id": c1, "fiber": 1}}, 409)
+    # Una richiesta sbagliata non cambia niente.
+    plan = save(o1, 1, {"back": {"cable_id": c1, "fiber": 2}, "front": {"kind": "splitter", "splitter_id": sp["id"], "splitter_port": 9}}, 422)
+    plan = client.get(_url(net, f"/nodes/{p}/splices"), headers=h).json()
+    assert plan["odfs"][0]["ports"][0]["end"]["fiber"] == 1 and plan["odfs"][0]["fronts"][0]["kind"] == "pon"
+
+    # Fronte su uno splitter del nodo: ingresso e uscite, una porta di splitter una volta sola.
+    plan = save(o1, 2, {"back": {"cable_id": c1, "fiber": 2}, "front": {"kind": "splitter", "splitter_id": sp["id"], "splitter_port": 0}})
+    assert plan["odfs"][0]["fronts"][1]["label"] == "Splitter 1 (1:4) · ingresso"
+    save(o1, 3, {"front": {"kind": "splitter", "splitter_id": sp["id"], "splitter_port": 0}}, 409)
+    plan = save(o1, 3, {"front": {"kind": "splitter", "splitter_id": sp["id"], "splitter_port": 4}})
+    assert plan["odfs"][0]["fronts"][2]["label"] == "Splitter 1 (1:4) · uscita 4"
+
+    # Fronte verso un altro ODF = bretella; cambiandolo la bretella si sposta o sparisce.
+    plan = save(o1, 4, {"front": {"kind": "odf", "odf_id": o2, "port": 5}, "notes": "bretella gialla"})
+    x = plan["patches"][0]
+    assert (x["a"]["odf_id"], x["a"]["port"], x["b"]["odf_id"], x["b"]["port"]) == (o1, 4, o2, 5)
+    save(o2, 6, {"front": {"kind": "odf", "odf_id": o1, "port": 4}}, 409)  # la porta 4 ha già una bretella
+    save(o2, 6, {"front": {"kind": "odf", "odf_id": o1, "port": 1}}, 409)  # la porta 1 ha già la PON
+    plan = save(o1, 4, {"front": {"kind": "odf", "odf_id": o2, "port": 8}, "notes": "bretella gialla"})
+    assert len(plan["patches"]) == 1 and plan["patches"][0]["b"]["port"] == 8
+    # Salvare di nuovo la porta dall'altro lato non duplica la bretella.
+    plan = save(o2, 8, {"front": {"kind": "odf", "odf_id": o1, "port": 4}})
+    assert len(plan["patches"]) == 1
+    plan = save(o1, 4, {"front": {"kind": "nessuno"}})
+    assert plan["patches"] == [] and [f["port"] for f in plan["odfs"][0]["fronts"]] == [1, 2, 3]
+
+    # Svuotare la porta: niente fibra, niente fronte, niente note.
+    plan = save(o1, 2, {"front": {"kind": "nessuno"}})
+    assert [q["port"] for q in plan["odfs"][0]["ports"]] == [1] and [f["port"] for f in plan["odfs"][0]["fronts"]] == [1, 3]
+    # Capienza: non scende sotto la porta usata dal fronte.
+    save(o2, 12, {"front": {"kind": "pon", "olt_port": 2}})
+    assert client.patch(_url(net, f"/odfs/{o2}"), json={"capacity": 12}, headers=h).status_code == 200
+    save(o1, 13, {"front": {"kind": "pon", "olt_port": 3}}, 422)
+
+    # Excel: colonna Fronte.
+    xlsx = client.get(_url(net, f"/nodes/{p}/splices.xlsx"), headers=h)
+    text = " ".join(str(c) for row in load_workbook(io.BytesIO(xlsx.content)).active.iter_rows(values_only=True) for c in row if c)
+    assert "Fronte" in text and "Porta PON 1" in text and "Splitter 1 (1:4) · uscita 4" in text and "OLT slot 1" in text
+    # Il tecnico salva la porta, la consultazione no.
+    save(o1, 6, {"notes": "provata"}, 200, tecnico_headers)
+    save(o1, 5, {"front": {"kind": "pon", "olt_port": 5}}, 403, lettore_headers)

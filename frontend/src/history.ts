@@ -15,6 +15,8 @@ const LABELS: Record<HistoryTable, [string, string]> = {
   odfs: ['ODF', 'ODF'],
   odf_ports: ['porta ODF', 'porte ODF'],
   odf_patches: ['bretella', 'bretelle'],
+  odf_fronts: ['fronte di porta ODF', 'fronti di porte ODF'],
+  closures: ['muffola', 'muffole'],
 }
 // Righe di servizio: si nominano solo se la modifica non tocca altro.
 const MINOR: HistoryTable[] = ['cable_routes', 'link_fibers', 'odf_ports', 'ducts']
