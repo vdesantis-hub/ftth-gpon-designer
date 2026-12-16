@@ -98,7 +98,7 @@ def snapshot(force: bool = False) -> Snapshot | None:
     s = get_settings()
     with _lock:
         now = time.time()
-        if not force and _snapshot is not None and now - _last_try < s.acs_refresh_s:
+        if not force and _snapshot is not None and now - _last_try < max(10, s.acs_refresh_s):
             return _snapshot
         _last_try = now
         try:

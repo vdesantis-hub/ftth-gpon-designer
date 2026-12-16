@@ -816,6 +816,7 @@ export interface Monitoring {
   updated_at?: number | null
   age_s?: number | null
   rx_low_dbm?: number
+  refresh_s?: number
   onts?: MonitoredOnt[]
   olts?: MonitoredOlt[]
   faults?: MonitorFault[]

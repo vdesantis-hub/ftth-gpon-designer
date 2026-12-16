@@ -350,7 +350,7 @@ export const SECTIONS: Section[] = [
       <ul>
         <li>
           Se l'amministratore ha collegato l'ACS (ACS_URL e ACS_TOKEN nel file .env), nella barra laterale compare il riquadro{' '}
-          <b>Monitoraggio ACS</b>: quanti ONT sono online, con segnale basso, offline o spenti. I dati si aggiornano da soli ogni minuto.
+          <b>Monitoraggio ACS</b>: quanti ONT sono online, con segnale basso, offline o spenti. I dati si aggiornano da soli ogni 30 secondi (ACS_REFRESH_S). L'ACS legge le OLT ogni 15 minuti con i comandi, oppure ogni 30-60 secondi se nella scheda dell'OLT è attivo l'SNMP: per uno stato quasi in tempo reale attiva l'SNMP.
         </li>
         <li>
           Nella scheda di un nodo <b>ONT</b> scrivi o scegli dall'elenco il <b>Seriale ONT</b> (per esempio HWTC1A2B3C00) e premi{' '}

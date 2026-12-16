@@ -240,6 +240,7 @@ def monitoring(project_id: int, _: User = Depends(get_current_user), db: Session
         "updated_at": snap.fetched_at or None,
         "age_s": round(time.time() - snap.fetched_at) if snap.fetched_at else None,
         "rx_low_dbm": settings.acs_rx_low_dbm,
+        "refresh_s": max(10, settings.acs_refresh_s),
         "onts": onts_out,
         "olts": olts_out,
         "faults": faults,

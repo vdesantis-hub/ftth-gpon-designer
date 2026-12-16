@@ -48,7 +48,8 @@ class Settings(BaseSettings):
     acs_token: str = ""
     # Indirizzo dell'interfaccia dell'ACS raggiungibile dal browser, per i link alle pagine di ONT e OLT (facoltativo).
     acs_public_url: str = ""
-    acs_refresh_s: int = 60
+    # Ogni quanti secondi l'app rilegge l'ACS (e la mappa aggiorna i colori). Minimo 10.
+    acs_refresh_s: int = 30
     acs_timeout_s: float = 10
     # Sotto questa potenza ricevuta dall'ONT il segnale è basso (arancione sulla mappa).
     acs_rx_low_dbm: float = -27

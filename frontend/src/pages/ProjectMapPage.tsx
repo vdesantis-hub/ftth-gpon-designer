@@ -289,9 +289,10 @@ export default function ProjectMapPage() {
   }
   const openIncidents = incidents.filter((i) => i.status !== 'chiuso').length
 
-  // Monitoraggio dall'ACS: si rilegge ogni minuto (il server tiene i dati in memoria per tutti).
+  // Monitoraggio dall'ACS: si rilegge ogni refresh_s secondi (il server tiene i dati in memoria per tutti).
   const [monitor, setMonitor] = useState<Monitoring | null>(null)
   const [monitorKey, setMonitorKey] = useState(0)
+  const monitorEvery = Math.max(10, monitor?.refresh_s ?? 30) * 1000
   useEffect(() => {
     let cancelled = false
     const load = () =>
@@ -300,12 +301,12 @@ export default function ProjectMapPage() {
         () => undefined,
       )
     void load()
-    const timer = window.setInterval(() => document.visibilityState === 'visible' && void load(), 60_000)
+    const timer = window.setInterval(() => document.visibilityState === 'visible' && void load(), monitorEvery)
     return () => {
       cancelled = true
       window.clearInterval(timer)
     }
-  }, [projectId, networkKey, monitorKey])
+  }, [projectId, networkKey, monitorKey, monitorEvery])
   const monitorLayer = useMemo(() => {
     if (!monitor?.enabled) return null
     return {
