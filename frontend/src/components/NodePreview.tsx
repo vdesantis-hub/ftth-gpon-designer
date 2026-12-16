@@ -1,5 +1,6 @@
 import { useEffect, useState, type CSSProperties } from 'react'
-import { api, type SplicePlan } from '../api'
+import { api, type MonitoredOnt, type SplicePlan } from '../api'
+import { dbm, ONT_LEVEL_COLORS, ONT_LEVEL_LABELS } from '../monitoring'
 import { NODE_LABELS, STATUS_LABELS, type NodeProps, type SplitterInfo } from '../network'
 
 /** Ultimo contenuto letto per ogni nodo: si mostra subito al passaggio successivo, poi si aggiorna. */
@@ -9,6 +10,8 @@ interface Props {
   projectId: number
   node: NodeProps
   splitters: SplitterInfo[]
+  /** Per un nodo ONT con il monitoraggio attivo: i valori letti dall'ACS (null = nessun dato). Per gli altri nodi resta vuoto. */
+  ont?: MonitoredOnt | null
   /** Posizione del cursore nella mappa, in pixel. */
   x: number
   y: number
@@ -24,12 +27,15 @@ function splitterSource(s: SplitterInfo) {
 }
 
 /** Anteprima del contenuto di un nodo (ODF, splitter, cartelle, cavi) al passaggio del mouse. */
-export default function NodePreview({ projectId, node, splitters, x, y, width, height }: Props) {
+export default function NodePreview({ projectId, node, splitters, ont, x, y, width, height }: Props) {
   const key = `${projectId}:${node.id}`
   const [plan, setPlan] = useState<{ key: string; plan: SplicePlan } | null>(null)
   const [failed, setFailed] = useState<string | null>(null)
+  const isOnt = ont !== undefined
 
   useEffect(() => {
+    // Per l'ONT bastano i valori del monitoraggio, già in memoria.
+    if (isOnt) return
     let cancelled = false
     // Breve attesa: passando sopra la mappa non si chiede il contenuto di ogni nodo sfiorato.
     const timer = window.setTimeout(() => {
@@ -45,7 +51,7 @@ export default function NodePreview({ projectId, node, splitters, x, y, width, h
       cancelled = true
       window.clearTimeout(timer)
     }
-  }, [projectId, node.id, key])
+  }, [projectId, node.id, key, isOnt])
 
   const current = plan?.key === key ? plan.plan : (cache.get(key) ?? null)
   const own = splitters.filter((s) => s.node_id === node.id)
@@ -58,7 +64,9 @@ export default function NodePreview({ projectId, node, splitters, x, y, width, h
   else style.top = y + 14
 
   let body
-  if (!current) {
+  if (isOnt) {
+    body = <OntValues info={ont} />
+  } else if (!current) {
     body = <div className="node-preview-muted">{failed === key ? 'Contenuto non disponibile.' : 'Caricamento…'}</div>
   } else {
     const { odfs, trays, cables, patches } = current
@@ -166,5 +174,42 @@ export default function NodePreview({ projectId, node, splitters, x, y, width, h
       </div>
       {body}
     </div>
+  )
+}
+
+/** Valori di un ONT letti dall'ACS: stato e potenze, come nella scheda del nodo. */
+function OntValues({ info }: { info: MonitoredOnt | null }) {
+  if (!info || info.level === 'senza_seriale') {
+    return <div className="node-preview-muted">Nessun seriale: scrivilo nella scheda del nodo per vedere i valori dall'ACS.</div>
+  }
+  const color = ONT_LEVEL_COLORS[info.level] ?? '#adb5bd'
+  return (
+    <>
+      <div>
+        <span className="ring-dot" style={{ borderColor: color }} /> <strong>{ONT_LEVEL_LABELS[info.level]}</strong>
+        {info.description ? <span className="node-preview-muted"> · {info.description}</span> : null}
+      </div>
+      {info.serial && <div className="node-preview-muted">Seriale {info.serial}</div>}
+      {info.acs_id && (
+        <dl className="node-preview-values">
+          <dt>Ricevuta dall'ONT</dt>
+          <dd>{dbm(info.rx_power)}</dd>
+          <dt>Ricevuta dall'OLT</dt>
+          <dd>{dbm(info.olt_rx_power)}</dd>
+          <dt>Trasmessa dall'ONT</dt>
+          <dd>{dbm(info.tx_power)}</dd>
+          <dt>Distanza dall'OLT</dt>
+          <dd>{info.distance ? `${info.distance} m` : '—'}</dd>
+          <dt>Ultima caduta</dt>
+          <dd>{info.last_down_cause || '—'}</dd>
+          <dt>OLT e porta</dt>
+          <dd>
+            {info.olt_name ?? '—'} {info.port ?? ''}
+            {info.onu_id != null ? ` · ONT ${info.onu_id}` : ''}
+          </dd>
+        </dl>
+      )}
+      {info.warning && <div className="warn-text node-preview-muted">{info.warning}</div>}
+    </>
   )
 }

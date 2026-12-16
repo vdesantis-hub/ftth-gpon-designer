@@ -979,6 +979,7 @@ export default function ProjectMapPage() {
           highlightBuildings={impactIds}
           otdrPoint={otdrOpen ? otdrPoint : null}
           monitor={monitorLayer}
+          onts={monitor?.enabled ? (monitor.onts ?? []) : null}
           referenceLayers={referenceLayers}
           onViewChange={(bbox) => {
             view.current = bbox

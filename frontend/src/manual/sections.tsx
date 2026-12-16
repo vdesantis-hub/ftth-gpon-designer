@@ -358,6 +358,8 @@ export const SECTIONS: Section[] = [
           <span className="warn-text">arancione</span> segnale basso (sotto −27 dBm), <span className="danger-text">rosso</span> offline
           per perdita di segnale, viola spento dal cliente (l'ONT ha avvisato che perdeva l'alimentazione, "dying-gasp"), grigio seriale
           non trovato nell'ACS. Nella scheda ci sono potenze, distanza, causa dell'ultima caduta e <i>Apri nell'ACS</i>.
+          Passando con il mouse sopra un nodo ONT compare un riquadro con stato, potenza ricevuta dall'ONT e dall'OLT, potenza
+          trasmessa, distanza e ultima caduta, senza aprire la scheda (su tablet e telefono, dove il mouse non c'è, tocca il nodo).
         </li>
         <li>
           <b>Abbina ONT per posizione</b> (riquadro Monitoraggio): per gli ONT a cui nell'ACS è stata data la posizione, propone il nodo

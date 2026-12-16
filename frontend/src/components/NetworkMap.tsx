@@ -3,7 +3,7 @@ import type { GeoJSONSource, MapLayerMouseEvent, MapMouseEvent, StyleSpecificati
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 import type { FeatureCollection, Geometry, LineString, Point } from 'geojson'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { api, type ReferenceLayer } from '../api'
+import { api, type MonitoredOnt, type ReferenceLayer } from '../api'
 import MapSearch from './MapSearch'
 import NodePreview from './NodePreview'
 import {
@@ -108,6 +108,8 @@ interface Props {
   otdrPoint?: Coordinate | null
   /** Monitoraggio dall'ACS: colore dell'anello attorno ai nodi ONT e guasti probabili da evidenziare. */
   monitor?: { rings: { nodeId: number; color: string }[]; faults: Geometry[] } | null
+  /** Valori degli ONT letti dall'ACS, mostrati al passaggio del mouse sul nodo ONT (null = monitoraggio spento). */
+  onts?: MonitoredOnt[] | null
   /** Splitter del progetto, per l'anteprima del contenuto dei nodi al passaggio del mouse. */
   splitters?: SplitterInfo[]
   /** Pannelli sopra la mappa. */
@@ -754,9 +756,13 @@ export default function NetworkMap(props: Props) {
       }
       const hits = m.queryRenderedFeatures(e.point, { layers: ['nodes', 'cables', 'routes', 'buildings'] })
       canvas.style.cursor = hits.length ? 'pointer' : ''
-      // Solo armadi e pozzetti mostrano cosa contengono.
+      // Armadi e pozzetti mostrano cosa contengono; gli ONT, se c'è il monitoraggio, i valori letti dall'ACS.
       const node = hits.find(
-        (f) => f.layer.id === 'nodes' && (PREVIEW_KINDS.includes(f.properties.kind) || Number(f.properties.closures ?? 0) > 0),
+        (f) =>
+          f.layer.id === 'nodes' &&
+          (PREVIEW_KINDS.includes(f.properties.kind) ||
+            Number(f.properties.closures ?? 0) > 0 ||
+            (f.properties.kind === 'ont' && !!live.current.props.onts)),
       )
       setHover(
         node && !TOUCH && !e.originalEvent.buttons
@@ -1141,6 +1147,7 @@ export default function NetworkMap(props: Props) {
           projectId={props.projectId}
           node={hoverNode}
           splitters={props.splitters ?? []}
+          ont={hoverNode.kind === 'ont' ? (props.onts?.find((o) => o.node_id === hoverNode.id) ?? null) : undefined}
           x={hover!.x}
           y={hover!.y}
           width={hover!.width}
