@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import type { Feature, LineString } from 'geojson'
-import { api, type ChangeSet, type FeatureCollection, type HistoryTable, type Incident, type IncidentTarget, type ImportResult, type Project, type ReferenceLayer, type RoadOptions } from '../api'
+import { api, type ChangeSet, type MonitorFault, type Monitoring, type FeatureCollection, type HistoryTable, type Incident, type IncidentTarget, type ImportResult, type Project, type ReferenceLayer, type RoadOptions } from '../api'
 import { ChecksPanel, ExportSection, RulesDialog } from '../components/DesignPanels'
 import { AssignBuildings, BuildingPanel, CablePanel, SplittersSection } from '../components/FiberPanels'
 import Header from '../components/Header'
@@ -12,6 +12,8 @@ import Attachments from '../components/Attachments'
 import HistoryDialog from '../components/HistoryDialog'
 import { IncidentsDialog, NewIncidentDialog } from '../components/Incidents'
 import OtdrDialog from '../components/OtdrDialog'
+import { MonitoringPanel, OntMonitorSection, PopMonitorSection } from '../components/Monitoring'
+import { ONT_LEVEL_COLORS } from '../monitoring'
 import { describeChange } from '../history'
 import { StatusField, StatusLegend } from '../components/StatusField'
 import DocDialog from '../components/DocDialog'
@@ -286,6 +288,38 @@ export default function ProjectMapPage() {
     return middle(cables?.features.find((f) => f.properties.id === i.target!.id)?.geometry?.coordinates)
   }
   const openIncidents = incidents.filter((i) => i.status !== 'chiuso').length
+
+  // Monitoraggio dall'ACS: si rilegge ogni minuto (il server tiene i dati in memoria per tutti).
+  const [monitor, setMonitor] = useState<Monitoring | null>(null)
+  const [monitorKey, setMonitorKey] = useState(0)
+  useEffect(() => {
+    let cancelled = false
+    const load = () =>
+      api.monitoring(projectId).then(
+        (m) => !cancelled && setMonitor(m),
+        () => undefined,
+      )
+    void load()
+    const timer = window.setInterval(() => document.visibilityState === 'visible' && void load(), 60_000)
+    return () => {
+      cancelled = true
+      window.clearInterval(timer)
+    }
+  }, [projectId, networkKey, monitorKey])
+  const monitorLayer = useMemo(() => {
+    if (!monitor?.enabled) return null
+    return {
+      rings: (monitor.onts ?? []).flatMap((o) => (ONT_LEVEL_COLORS[o.level] ? [{ nodeId: o.node_id, color: ONT_LEVEL_COLORS[o.level]! }] : [])),
+      faults: (monitor.faults ?? []).flatMap((f) => (f.geometry ? [f.geometry] : [])),
+    }
+  }, [monitor])
+  function showFault(f: MonitorFault) {
+    const [kind, id] = f.element.split(':')
+    if (kind === 'node' || kind === 'cable') select({ type: kind, id: Number(id) })
+    const g = f.geometry
+    const at = !g ? null : g.type === 'Point' ? g.coordinates : g.type === 'LineString' ? g.coordinates[Math.floor(g.coordinates.length / 2)] : g.type === 'MultiLineString' ? g.coordinates[0][0] : null
+    if (at) setFocus({ coordinates: at as Coordinate, key: Date.now() })
+  }
   const incidentMarkers = incidents
     .filter((i) => i.status !== 'chiuso')
     .map((i) => ({ id: i.id, coordinates: i.coordinates ?? incidentPosition(i) }))
@@ -631,6 +665,18 @@ export default function ProjectMapPage() {
               <button className="secondary incidents-button" onClick={() => setOtdrOpen((o) => !o)}>
                 📍 Ricerca guasto OTDR
               </button>
+              {monitor?.enabled && (
+                <MonitoringPanel
+                  data={monitor}
+                  projectId={projectId}
+                  canDraw={canDraw}
+                  onShowFault={showFault}
+                  onChanged={() => {
+                    reloadNetwork()
+                    setToast({ kind: 'ok', text: 'ONT abbinati', id: Date.now() })
+                  }}
+                />
+              )}
               {impactIds.length > 0 && (
                 <p className="small impact-note">
                   In rosso sulla mappa: {impactIds.length} edifici coinvolti.{' '}
@@ -736,6 +782,39 @@ export default function ProjectMapPage() {
                   <button className="splice-open" title="Apre le giunzioni: cavo a sinistra, muffola e splitter al centro, cavo a destra" onClick={() => setSpliceNode(selectedNode.properties.id)}>
                     {CLOSURE_HOSTS.includes(selectedNode.properties.kind) ? 'Giunzioni, muffole e ODF' : 'Giunzioni e ODF'}
                   </button>
+                  {monitor?.enabled && selectedNode.properties.kind === 'ont' && (
+                    <OntMonitorSection
+                      key={`mo${selectedNode.properties.id}-${networkKey}`}
+                      projectId={projectId}
+                      nodeId={selectedNode.properties.id}
+                      serial={(selectedNode.properties.attributes.acs_serial as string | undefined) ?? null}
+                      info={monitor.onts?.find((o) => o.node_id === selectedNode.properties.id)}
+                      canDraw={canDraw}
+                      onSave={(serial) => {
+                        const { acs_serial: _old, ...rest } = selectedNode.properties.attributes
+                        return act(async () => {
+                          await api.updateNode(projectId, selectedNode.properties.id, { attributes: serial ? { ...rest, acs_serial: serial } : rest })
+                          setMonitorKey((k) => k + 1)
+                        }, 'Seriale salvato')
+                      }}
+                    />
+                  )}
+                  {monitor?.enabled && selectedNode.properties.kind === 'pop' && (
+                    <PopMonitorSection
+                      key={`mp${selectedNode.properties.id}-${networkKey}`}
+                      projectId={projectId}
+                      oltId={(selectedNode.properties.attributes.acs_olt_id as string | undefined) ?? null}
+                      info={monitor.olts?.find((o) => o.node_id === selectedNode.properties.id)}
+                      canDraw={canDraw}
+                      onSave={(oltId) => {
+                        const { acs_olt_id: _old, ...rest } = selectedNode.properties.attributes
+                        return act(async () => {
+                          await api.updateNode(projectId, selectedNode.properties.id, { attributes: oltId ? { ...rest, acs_olt_id: oltId } : rest })
+                          setMonitorKey((k) => k + 1)
+                        }, 'OLT collegata')
+                      }}
+                    />
+                  )}
                   <fieldset className="plain" disabled={!canDraw}>
                   <SplittersSection
                     nodeId={selectedNode.properties.id}
@@ -898,6 +977,7 @@ export default function ProjectMapPage() {
           incidents={incidentMarkers}
           highlightBuildings={impactIds}
           otdrPoint={otdrOpen ? otdrPoint : null}
+          monitor={monitorLayer}
           referenceLayers={referenceLayers}
           onViewChange={(bbox) => {
             view.current = bbox

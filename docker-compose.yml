@@ -32,6 +32,13 @@ services:
       SESSION_MAX_HOURS: ${SESSION_MAX_HOURS:-12}
       TOTP_REQUIRED: ${TOTP_REQUIRED:-true}
       COOKIE_SECURE: ${COOKIE_SECURE:-true}
+      ACS_URL: ${ACS_URL:-}
+      ACS_TOKEN: ${ACS_TOKEN:-}
+      ACS_PUBLIC_URL: ${ACS_PUBLIC_URL:-}
+      ACS_RX_LOW_DBM: ${ACS_RX_LOW_DBM:--27}
+    # Per raggiungere un ACS che gira sullo stesso computer o server (ACS_URL=http://host.docker.internal:7557).
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     volumes:
       - tiles:/cache
     depends_on:
