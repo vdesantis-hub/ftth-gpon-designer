@@ -1,7 +1,7 @@
 import * as maplibregl from 'maplibre-gl'
 import type { GeoJSONSource, MapLayerMouseEvent, MapMouseEvent, StyleSpecification } from 'maplibre-gl'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
-import type { FeatureCollection, LineString, Point } from 'geojson'
+import type { FeatureCollection, Geometry, LineString, Point } from 'geojson'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { api, type ReferenceLayer } from '../api'
 import MapSearch from './MapSearch'
@@ -106,6 +106,8 @@ interface Props {
   highlightBuildings?: number[]
   /** Punto trovato con la ricerca OTDR. */
   otdrPoint?: Coordinate | null
+  /** Monitoraggio dall'ACS: colore dell'anello attorno ai nodi ONT e guasti probabili da evidenziare. */
+  monitor?: { rings: { nodeId: number; color: string }[]; faults: Geometry[] } | null
   /** Splitter del progetto, per l'anteprima del contenuto dei nodi al passaggio del mouse. */
   splitters?: SplitterInfo[]
   /** Pannelli sopra la mappa. */
@@ -172,7 +174,7 @@ function showReferencePopup(m: maplibregl.Map, e: MapMouseEvent) {
 }
 
 export default function NetworkMap(props: Props) {
-  const { buildings, footprints, network, cables, drops, bbox, focus, tool, selection, area, readOnly, colorBy = 'tipo', incidents, highlightBuildings, otdrPoint } = props
+  const { buildings, footprints, network, cables, drops, bbox, focus, tool, selection, area, readOnly, colorBy = 'tipo', incidents, highlightBuildings, otdrPoint, monitor } = props
   const container = useRef<HTMLDivElement>(null)
   const map = useRef<maplibregl.Map | null>(null)
   const [ready, setReady] = useState(false)
@@ -418,6 +420,8 @@ export default function NetworkMap(props: Props) {
       m.addSource('buildings', { type: 'geojson', data: EMPTY })
       m.addSource('incidents', { type: 'geojson', data: EMPTY })
       m.addSource('otdr', { type: 'geojson', data: EMPTY })
+      m.addSource('monitor', { type: 'geojson', data: EMPTY })
+      m.addSource('monitor-faults', { type: 'geojson', data: EMPTY })
       m.addSource('routes', { type: 'geojson', data: EMPTY, promoteId: 'id' })
       m.addSource('nodes', { type: 'geojson', data: EMPTY, promoteId: 'id' })
       m.addSource('cables', { type: 'geojson', data: EMPTY })
@@ -552,6 +556,13 @@ export default function NetworkMap(props: Props) {
           'circle-stroke-width': 1,
         },
       })
+      // Monitoraggio ACS: anello colorato attorno ai nodi ONT (verde online, arancione segnale basso, rosso offline…).
+      m.addLayer({
+        id: 'monitor-rings',
+        type: 'circle',
+        source: 'monitor',
+        paint: { 'circle-radius': 10, 'circle-color': 'rgba(0,0,0,0)', 'circle-stroke-color': ['get', 'color'], 'circle-stroke-width': 3 },
+      })
       m.addLayer({
         id: 'nodes',
         type: 'circle',
@@ -562,6 +573,21 @@ export default function NetworkMap(props: Props) {
           'circle-stroke-color': ['case', ['==', ['get', 'id'], -1], '#fab005', '#ffffff'],
           'circle-stroke-width': ['case', ['==', ['get', 'id'], -1], 4, 2],
         },
+      })
+      // Guasti probabili calcolati dal monitoraggio: cavo o nodo in rosso tratteggiato.
+      m.addLayer({
+        id: 'monitor-fault-lines',
+        type: 'line',
+        source: 'monitor-faults',
+        filter: ['!=', ['geometry-type'], 'Point'],
+        paint: { 'line-color': '#e03131', 'line-width': 7, 'line-opacity': 0.55, 'line-dasharray': [1.5, 1] },
+      })
+      m.addLayer({
+        id: 'monitor-fault-points',
+        type: 'circle',
+        source: 'monitor-faults',
+        filter: ['==', ['geometry-type'], 'Point'],
+        paint: { 'circle-radius': 20, 'circle-color': 'rgba(224,49,49,0.15)', 'circle-stroke-color': '#e03131', 'circle-stroke-width': 3, 'circle-stroke-opacity': 0.8 },
       })
       m.addLayer({
         id: 'incidents',
@@ -833,6 +859,24 @@ export default function NetworkMap(props: Props) {
       otdrPoint ? { type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: otdrPoint } } : EMPTY,
     )
   }, [ready, incidents, highlightBuildings, otdrPoint])
+
+  useEffect(() => {
+    if (!ready) return
+    const m = map.current!
+    const where = new Map<number, Coordinate>()
+    for (const f of network?.nodes.features ?? []) where.set(f.properties.id, f.geometry.coordinates as Coordinate)
+    ;(m.getSource('monitor') as GeoJSONSource).setData({
+      type: 'FeatureCollection',
+      features: (monitor?.rings ?? []).flatMap((r) => {
+        const at = where.get(r.nodeId)
+        return at ? [{ type: 'Feature' as const, properties: { color: r.color }, geometry: { type: 'Point' as const, coordinates: at } }] : []
+      }),
+    })
+    ;(m.getSource('monitor-faults') as GeoJSONSource).setData({
+      type: 'FeatureCollection',
+      features: (monitor?.faults ?? []).map((g) => ({ type: 'Feature' as const, properties: {}, geometry: g })),
+    })
+  }, [ready, monitor, network])
 
   useEffect(() => {
     if (!ready) return

@@ -42,6 +42,19 @@ class Settings(BaseSettings):
     geocoder_countries: str = "it"
     # "Segui le strade" nel disegno delle tratte: servizio compatibile OSRM (vuoto = funzione spenta).
     router_url: str = "https://routing.openstreetmap.de/routed-foot/route/v1/foot"
+    # Monitoraggio di OLT e ONT dall'ACS: indirizzo dell'API e token di SOLA LETTURA (ACS_READ_TOKEN dell'ACS).
+    # Vuoti = monitoraggio spento.
+    acs_url: str = ""
+    acs_token: str = ""
+    # Indirizzo dell'interfaccia dell'ACS raggiungibile dal browser, per i link alle pagine di ONT e OLT (facoltativo).
+    acs_public_url: str = ""
+    # Ogni quanti secondi l'app rilegge l'ACS (e la mappa aggiorna i colori). Minimo 10.
+    acs_refresh_s: int = 30
+    acs_timeout_s: float = 10
+    # Sotto questa potenza ricevuta dall'ONT il segnale è basso (arancione sulla mappa).
+    acs_rx_low_dbm: float = -27
+    # Abbinamento automatico: distanza massima tra la posizione dell'ONT nell'ACS e il nodo ONT sulla mappa.
+    acs_match_distance_m: float = 30
 
 
 @lru_cache

@@ -65,7 +65,7 @@ export interface BuildingProperties {
   drop_length_m: number | null
 }
 
-import type { FeatureCollection } from 'geojson'
+import type { FeatureCollection, Geometry } from 'geojson'
 import type {
   BudgetReport,
   CableFeature,
@@ -257,6 +257,10 @@ export const api = {
   attachmentUrl: (projectId: number, id: number, kind: 'file' | 'thumbnail' = 'file', download = false) =>
     `/api/projects/${projectId}/attachments/${id}/${kind}${download ? '?download=true' : ''}`,
   incidents: (projectId: number) => request<Incident[]>(`/projects/${projectId}/incidents`),
+  monitoring: (projectId: number) => request<Monitoring>(`/projects/${projectId}/monitoring`),
+  monitoringAcs: (projectId: number) => request<AcsLists>(`/projects/${projectId}/monitoring/acs`),
+  monitoringMatch: (projectId: number, apply: boolean) =>
+    request<MatchResult>(`/projects/${projectId}/monitoring/match`, { method: 'POST', body: JSON.stringify({ apply }) }),
   incidentImpact: (projectId: number, id: number) => request<Impact>(`/projects/${projectId}/incidents/${id}/impact`),
   createIncident: (
     projectId: number,
@@ -754,4 +758,82 @@ export interface Attachment {
   has_thumbnail: boolean
   uploaded_at: string
   uploaded_by: string | null
+}
+
+/** Stato di un ONT sulla mappa, letto dall'ACS. */
+export type OntLevel = 'ok' | 'segnale_basso' | 'offline' | 'spento' | 'sconosciuto' | 'non_trovato' | 'senza_seriale'
+
+export interface MonitoredOnt {
+  node_id: number
+  code: string | null
+  serial: string | null
+  level: OntLevel
+  acs_id?: string
+  status?: string
+  rx_power?: number | null
+  tx_power?: number | null
+  olt_rx_power?: number | null
+  distance?: string | null
+  last_down_cause?: string | null
+  description?: string | null
+  olt_name?: string | null
+  port?: string | null
+  onu_id?: number
+  updated_at?: string
+  link?: string | null
+  warning?: string
+}
+
+export interface MonitoredOlt {
+  node_id: number
+  code: string | null
+  acs_olt_id: string
+  found: boolean
+  name: string | null
+  reachable: boolean | null
+  last_error: string | null
+  onts_online: number
+  onts_offline: number
+  alarms: { severity: string; kind: string; text: string; time: string }[]
+  link: string | null
+}
+
+export interface MonitorFault {
+  element: string
+  upstream: string | null
+  label: string
+  upstream_label: string | null
+  kind: 'comune' | 'singolo'
+  count: number
+  onts: number[]
+  ont_codes: (string | null)[]
+  geometry: Geometry | null
+}
+
+export interface Monitoring {
+  enabled: boolean
+  error?: string | null
+  updated_at?: number | null
+  age_s?: number | null
+  rx_low_dbm?: number
+  refresh_s?: number
+  onts?: MonitoredOnt[]
+  olts?: MonitoredOlt[]
+  faults?: MonitorFault[]
+  acs_onts_total?: number
+  acs_onts_unlinked?: number
+}
+
+export interface AcsLists {
+  enabled: boolean
+  error?: string | null
+  onts: { sn: string; description: string | null; address: string | null; olt_name: string | null; port: string | null; status: string | null; linked_node_id: number | null }[]
+  olts: { id: string; name: string; reachable: boolean }[]
+}
+
+export interface MatchResult {
+  enabled: boolean
+  max_distance_m?: number
+  pairs: { node_id: number; node_code: string | null; sn: string; description: string | null; address: string | null; distance_m: number }[]
+  applied?: boolean
 }

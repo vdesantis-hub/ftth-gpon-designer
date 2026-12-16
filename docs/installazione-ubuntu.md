@@ -119,3 +119,26 @@ docker compose ps                    # stato dei servizi
 docker compose logs -f backend       # log dell'API
 docker compose logs backup           # esito dei backup
 ```
+
+## 9. Collegare l'ACS (monitoraggio di OLT e ONT)
+
+L'app legge dall'ACS stato e potenze degli ONT, stato delle OLT e allarmi, e li mostra sulla mappa. Usa un token di **sola lettura**.
+
+1. Sull'ACS genera un token e avvialo con la variabile `ACS_READ_TOKEN` (diverso da `ACS_API_TOKEN`):
+   ```bash
+   openssl rand -hex 32
+   ```
+2. Nel `.env` dell'app:
+   ```
+   ACS_URL=http://indirizzo-acs:7557
+   ACS_TOKEN=<lo stesso valore di ACS_READ_TOKEN>
+   ACS_PUBLIC_URL=https://indirizzo-acs-per-il-browser   # facoltativo, per i link "Apri nell'ACS"
+   ```
+3. `docker compose up -d` per applicare.
+
+Dove gira l'ACS:
+- **Su un altro server**: `ACS_URL` con il suo indirizzo IP. L'ACS deve ascoltare su quell'indirizzo (`-api-addr 0.0.0.0:7557`) e il firewall deve lasciar passare solo il server dell'app.
+- **Sullo stesso server**: `ACS_URL=http://host.docker.internal:7557`. L'ACS deve ascoltare anche sull'interfaccia di Docker (es. `-api-addr 0.0.0.0:7557` con la porta 7557 chiusa verso l'esterno dal firewall).
+- **Sul Mac con Docker Desktop**: `ACS_URL=http://host.docker.internal:7557` funziona anche con l'ACS su `127.0.0.1:7557`.
+
+Controllo: nella mappa compare il riquadro **Monitoraggio ACS**. Se l'ACS non risponde o rifiuta il token, il riquadro lo scrive in rosso.

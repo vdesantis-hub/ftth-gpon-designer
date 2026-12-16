@@ -344,6 +344,43 @@ export const SECTIONS: Section[] = [
     ),
   },
   {
+    id: 'monitoraggio',
+    title: "Monitoraggio di OLT e ONT dall'ACS",
+    body: (
+      <ul>
+        <li>
+          Se l'amministratore ha collegato l'ACS (ACS_URL e ACS_TOKEN nel file .env), nella barra laterale compare il riquadro{' '}
+          <b>Monitoraggio ACS</b>: quanti ONT sono online, con segnale basso, offline o spenti. I dati si aggiornano da soli ogni 30 secondi (ACS_REFRESH_S). L'ACS legge le OLT ogni 15 minuti con i comandi, oppure ogni 30-60 secondi se nella scheda dell'OLT è attivo l'SNMP: per uno stato quasi in tempo reale attiva l'SNMP.
+        </li>
+        <li>
+          Nella scheda di un nodo <b>ONT</b> scrivi o scegli dall'elenco il <b>Seriale ONT</b> (per esempio HWTC1A2B3C00) e premi{' '}
+          <i>Salva seriale</i>. Da quel momento attorno al nodo c'è un anello colorato: <span className="ok-text">verde</span> online,{' '}
+          <span className="warn-text">arancione</span> segnale basso (sotto −27 dBm), <span className="danger-text">rosso</span> offline
+          per perdita di segnale, viola spento dal cliente (l'ONT ha avvisato che perdeva l'alimentazione, "dying-gasp"), grigio seriale
+          non trovato nell'ACS. Nella scheda ci sono potenze, distanza, causa dell'ultima caduta e <i>Apri nell'ACS</i>.
+        </li>
+        <li>
+          <b>Abbina ONT per posizione</b> (riquadro Monitoraggio): per gli ONT a cui nell'ACS è stata data la posizione, propone il nodo
+          ONT senza seriale più vicino (entro 30 m). Controlla l'elenco e conferma con <i>Abbina</i>.
+        </li>
+        <li>
+          Nella scheda di un nodo <b>POP</b> scegli quale <b>OLT dell'ACS</b> c'è dentro: vedi se è raggiungibile, quanti ONT ha
+          online e offline e gli allarmi di OLT e porte PON. Se un ONT nell'ACS è su un'altra OLT rispetto al POP da cui arriva in
+          mappa, la sua scheda lo segnala.
+        </li>
+        <li>
+          <b>Guasto probabile</b>: l'app segue il percorso ottico di ogni ONT (OLT, cavi, armadi, PTE, drop) e cerca il primo
+          elemento sotto cui <i>tutti</i> gli ONT controllati sono offline. Per esempio "2 ONT offline (ONT-001, ONT-002): guasto probabile su
+          cavo CV-002, subito dopo ARM-001". Il cavo o il nodo è evidenziato in rosso tratteggiato; clic sulla riga per andarci. Gli ONT spenti dal
+          cliente non contano. Con un solo cliente offline il guasto può essere ovunque dal punto indicato fino all'ONT, o nell'ONT.
+        </li>
+        <li>
+          L'app legge l'ACS con un token di <b>sola lettura</b>: non può riavviare, configurare o cancellare nulla.
+        </li>
+      </ul>
+    ),
+  },
+  {
     id: 'foto',
     title: 'Foto e documenti',
     body: (
