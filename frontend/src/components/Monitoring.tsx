@@ -1,9 +1,8 @@
 import { useEffect, useState } from 'react'
 import { api, type AcsLists, type MatchResult, type MonitorFault, type MonitoredOlt, type MonitoredOnt, type Monitoring, type OntLevel } from '../api'
 import { HelpLink } from '../help'
-import { ONT_LEVEL_COLORS, ONT_LEVEL_LABELS } from '../monitoring'
+import { dbm, ONT_LEVEL_COLORS, ONT_LEVEL_LABELS } from '../monitoring'
 
-const dbm = (v: number | null | undefined) => (typeof v === 'number' ? `${v.toFixed(1).replace('.', ',')} dBm` : '—')
 
 function age(s: number | null | undefined) {
   if (s == null) return ''

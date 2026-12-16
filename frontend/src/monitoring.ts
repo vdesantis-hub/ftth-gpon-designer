@@ -20,3 +20,6 @@ export const ONT_LEVEL_LABELS: Record<OntLevel, string> = {
   non_trovato: "Seriale non trovato nell'ACS",
   senza_seriale: 'Senza seriale',
 }
+
+/** Potenza in dBm con la virgola, o — se manca. */
+export const dbm = (v: number | null | undefined) => (typeof v === 'number' ? `${v.toFixed(1).replace('.', ',')} dBm` : '—')
