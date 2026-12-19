@@ -24,6 +24,7 @@ echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.
 sudo apt-get update
 sudo apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
 sudo usermod -aG docker $USER   # poi esci e rientra nella sessione SSH
+sudo systemctl enable docker containerd   # Docker parte da solo all'accensione del server
 ```
 
 ## 3. Scaricare il codice
@@ -142,3 +143,69 @@ Dove gira l'ACS:
 - **Sul Mac con Docker Desktop**: `ACS_URL=http://host.docker.internal:7557` funziona anche con l'ACS su `127.0.0.1:7557`.
 
 Controllo: nella mappa compare il riquadro **Monitoraggio ACS**. Se l'ACS non risponde o rifiuta il token, il riquadro lo scrive in rosso.
+
+## 10. Riavvio automatico (crash e spegnimenti)
+
+L'app e l'ACS ripartono da soli in tre casi:
+
+| Cosa succede | Chi lo risolve |
+|---|---|
+| Un servizio va in crash e si chiude | Docker lo riavvia subito (`restart: always`); l'ACS lo riavvia systemd (`Restart=always`) |
+| Un servizio resta acceso ma bloccato (non risponde) | Il controllo di salute lo segna `unhealthy` e il servizio `sorveglianza` lo riavvia entro circa 2 minuti |
+| Il server si spegne o si riavvia | All'accensione systemd avvia Docker, che riavvia tutti i servizi dell'app, e avvia l'ACS |
+
+Per il terzo caso servono due impostazioni sul server, da fare una volta:
+
+1. Docker deve partire all'accensione (già nella sezione 2):
+   ```bash
+   sudo systemctl enable docker containerd
+   systemctl is-enabled docker        # deve rispondere "enabled"
+   ```
+2. Dopo un'interruzione di corrente il server deve riaccendersi da solo. Si imposta nel BIOS/UEFI o nella console di gestione remota (iDRAC, iLO, IPMI): voce **AC Power Recovery / Restore on AC Power Loss** su **Power On** (o **Last State**). Senza questa voce il software è pronto, ma il server resta spento finché qualcuno non preme il pulsante.
+
+Controlli:
+```bash
+docker compose ps                  # la colonna STATUS mostra (healthy) per db, backend, frontend, caddy
+docker compose logs sorveglianza   # riavvii fatti per servizi bloccati
+```
+
+Prova: `sudo reboot`, poi dopo un paio di minuti apri l'app dal browser senza fare altro.
+
+### ACS sullo stesso server
+
+L'ACS è un programma unico (Go), che si installa come servizio di sistema. Così parte all'accensione e si riavvia se va in crash.
+
+1. Compila l'ACS per Linux (dalla cartella dei sorgenti, su qualsiasi computer con Go):
+   ```bash
+   GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -o acs .
+   ```
+2. Sul server crea l'utente e le cartelle, e copia il programma e i suoi file (`acs-data.json` e `olt-templates.json` se li hai già):
+   ```bash
+   sudo useradd --system --home /opt/acs --shell /usr/sbin/nologin acs
+   sudo mkdir -p /opt/acs /etc/acs
+   sudo cp acs /opt/acs/acs && sudo chmod 755 /opt/acs/acs
+   sudo chown -R acs:acs /opt/acs
+   ```
+3. Configurazione e servizio:
+   ```bash
+   sudo cp /opt/ftth/deploy/acs/acs.env.esempio /etc/acs/acs.env
+   sudo chmod 600 /etc/acs/acs.env
+   sudo nano /etc/acs/acs.env          # inserisci ACS_API_TOKEN e ACS_READ_TOKEN
+   sudo cp /opt/ftth/deploy/acs/acs.service /etc/systemd/system/acs.service
+   sudo systemctl daemon-reload
+   sudo systemctl enable --now acs
+   systemctl status acs                # deve essere "active (running)"
+   ```
+4. Firewall: gli ONT devono raggiungere la 7547 e le OLT la 162/udp (trap); la 7557 deve restare chiusa verso l'esterno ma aperta a Docker:
+   ```bash
+   sudo ufw allow 7547/tcp
+   sudo ufw allow 162/udp
+   sudo ufw allow from 172.16.0.0/12 to any port 7557 proto tcp   # reti interne di Docker
+   ```
+5. Nel `.env` del GIS: `ACS_URL=http://host.docker.internal:7557` e `ACS_TOKEN` uguale ad `ACS_READ_TOKEN` (vedi sezione 9).
+
+Log dell'ACS: `journalctl -u acs -f`. Per aggiornarlo: copia il nuovo `acs` in `/opt/acs/` e `sudo systemctl restart acs`.
+
+### Sul Mac con Docker Desktop
+
+Docker Desktop → Settings → General → **Start Docker Desktop when you sign in to your computer**. Con questa voce attiva i servizi dell'app ripartono a ogni accensione del Mac, dopo l'accesso dell'utente.

@@ -1,0 +1,31 @@
+# ACS (TR-069 e lettura delle OLT) come servizio di sistema su Ubuntu.
+# Parte da solo all'accensione del server e si riavvia da solo se si chiude o va in crash.
+# Installazione: vedi docs/installazione-ubuntu.md, sezione "ACS sullo stesso server".
+[Unit]
+Description=ACS TR-069 e monitoraggio OLT/ONT
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=acs
+Group=acs
+WorkingDirectory=/opt/acs
+# Token, indirizzi e percorsi: /etc/acs/acs.env (esempio in deploy/acs/acs.env.esempio).
+EnvironmentFile=/etc/acs/acs.env
+ExecStart=/opt/acs/acs
+Restart=always
+RestartSec=5
+# Nessun limite ai tentativi: se cade cento volte, riparte cento volte.
+StartLimitIntervalSec=0
+# Le trap SNMP arrivano sulla porta 162, che senza questo permesso richiederebbe root.
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/opt/acs
+
+[Install]
+WantedBy=multi-user.target
