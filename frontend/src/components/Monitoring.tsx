@@ -66,6 +66,7 @@ export function MonitoringPanel({
         {[
           count('segnale_basso') ? `${count('segnale_basso')} con segnale basso` : '',
           count('spento') ? `${count('spento')} spenti dal cliente` : '',
+          count('sconosciuto') ? `${count('sconosciuto')} con stato sconosciuto (OLT non raggiungibile o lettura vecchia)` : '',
           data.age_s != null ? `letto ${age(data.age_s)}` : '',
         ]
           .filter(Boolean)
@@ -418,7 +419,8 @@ export function PopMonitorSection({
             <>
               <p>
                 <span className="ring-dot" style={{ borderColor: info.reachable ? '#2f9e44' : '#e03131' }} />{' '}
-                <strong>{info.reachable ? 'Raggiungibile' : 'Non raggiungibile'}</strong> · {info.onts_online} ONT online, {info.onts_offline} offline
+                <strong>{info.reachable ? 'Raggiungibile' : 'Non raggiungibile'}</strong> ·{' '}
+                {info.reachable === false ? `${info.onts_unknown ?? 0} ONT con stato sconosciuto` : `${info.onts_online} ONT online, ${info.onts_offline} offline`}
               </p>
               {info.last_error && !info.reachable && <p className="muted">{info.last_error}</p>}
               {info.alarms.length > 0 && (

@@ -53,6 +53,8 @@ class Settings(BaseSettings):
     acs_timeout_s: float = 10
     # Sotto questa potenza ricevuta dall'ONT il segnale è basso (arancione sulla mappa).
     acs_rx_low_dbm: float = -27
+    # Un ONT letto dall'ACS più di questi minuti fa ha uno stato sconosciuto (l'ACS legge le OLT ogni 15 minuti).
+    acs_stale_minutes: int = 40
     # Abbinamento automatico: distanza massima tra la posizione dell'ONT nell'ACS e il nodo ONT sulla mappa.
     acs_match_distance_m: float = 30
 
