@@ -5,6 +5,7 @@ import uuid
 from anyio import to_thread
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import text
 
 from app.config import get_settings
 from app.db import SessionLocal
@@ -96,4 +97,7 @@ app.include_router(monitoring.router)
 
 @app.get("/api/health")
 def health() -> dict[str, str]:
+    # Usato dal controllo di salute di Docker: se l'API o il collegamento al database si bloccano, il servizio viene riavviato.
+    with SessionLocal() as db:
+        db.execute(text("SELECT 1"))
     return {"status": "ok"}

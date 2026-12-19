@@ -1,7 +1,7 @@
 services:
   db:
     image: postgis/postgis:16-3.4
-    restart: unless-stopped
+    restart: always
     environment:
       POSTGRES_USER: ftth
       POSTGRES_PASSWORD: ${DB_PASSWORD:?Imposta DB_PASSWORD nel file .env}
@@ -12,10 +12,12 @@ services:
       test: ["CMD-SHELL", "pg_isready -U ftth -d ftth"]
       interval: 5s
       retries: 10
+    labels:
+      ftth.sorveglianza: "true"
 
   backend:
     build: ./backend
-    restart: unless-stopped
+    restart: always
     environment:
       DATABASE_URL: postgresql+psycopg://ftth:${DB_PASSWORD}@db:5432/ftth
       SECRET_KEY: ${SECRET_KEY:?Imposta SECRET_KEY nel file .env}
@@ -42,6 +44,15 @@ services:
       - "host.docker.internal:host-gateway"
     volumes:
       - tiles:/cache
+    # Controllo di salute: l'API deve rispondere e raggiungere il database. Se si blocca, la sorveglianza la riavvia.
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=10)"]
+      interval: 30s
+      timeout: 15s
+      retries: 3
+      start_period: 180s
+    labels:
+      ftth.sorveglianza: "true"
     depends_on:
       db:
         condition: service_healthy
@@ -52,13 +63,21 @@ services:
       args:
         VITE_ORTHO_TILES: ${VITE_ORTHO_TILES:-}
         VITE_ORTHO_ATTRIBUTION: ${VITE_ORTHO_ATTRIBUTION:-}
-    restart: unless-stopped
+    restart: always
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    labels:
+      ftth.sorveglianza: "true"
     depends_on:
       - backend
 
   caddy:
     image: caddy:2-alpine
-    restart: unless-stopped
+    restart: always
     ports:
       - "80:80"
       - "443:443"
@@ -69,12 +88,20 @@ services:
       - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
       - caddy_config:/config
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:2019/config/"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    labels:
+      ftth.sorveglianza: "true"
     depends_on:
       - frontend
 
   backup:
     image: postgres:16-alpine
-    restart: unless-stopped
+    restart: always
     entrypoint: ["/bin/sh", "/backup.sh"]
     environment:
       PGPASSWORD: ${DB_PASSWORD}
@@ -87,6 +114,19 @@ services:
     depends_on:
       db:
         condition: service_healthy
+
+  # Sorveglianza: Docker riavvia da solo un servizio che si chiude (restart: always), ma non uno che resta
+  # acceso e bloccato. Questo servizio riavvia ogni 30 s i servizi con l'etichetta ftth.sorveglianza
+  # che il controllo di salute segna come "unhealthy". Non espone porte.
+  sorveglianza:
+    image: docker:27-cli
+    restart: always
+    entrypoint: ["/bin/sh", "/sorveglianza.sh"]
+    environment:
+      CHECK_SECONDS: ${WATCHDOG_SECONDS:-30}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./deploy/sorveglianza.sh:/sorveglianza.sh:ro
 
 volumes:
   dbdata:
