@@ -37,6 +37,7 @@ services:
       ACS_PUBLIC_URL: ${ACS_PUBLIC_URL:-}
       ACS_RX_LOW_DBM: ${ACS_RX_LOW_DBM:--27}
       ACS_REFRESH_S: ${ACS_REFRESH_S:-30}
+      ACS_STALE_MINUTES: ${ACS_STALE_MINUTES:-40}
     # Per raggiungere un ACS che gira sullo stesso computer o server (ACS_URL=http://host.docker.internal:7557).
     extra_hosts:
       - "host.docker.internal:host-gateway"

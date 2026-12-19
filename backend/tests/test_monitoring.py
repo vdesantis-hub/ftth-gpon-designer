@@ -193,3 +193,44 @@ def test_real_http_token_and_errors(monkeypatch):
     finally:
         srv.shutdown()
         acs.reset_cache()
+
+
+def test_unreachable_olt_or_stale_reading_is_unknown(client, net, fake_acs, monkeypatch):  # noqa: F811
+    from datetime import datetime, timedelta, timezone
+    _network_with_onts(client, net)
+    now = datetime.now(timezone.utc)
+    fresh = now.isoformat().replace("+00:00", "Z")
+    old = (now - timedelta(hours=2)).isoformat().replace("+00:00", "Z")
+    fake_acs["/api/onts"] = [
+        {**_acs_ont("HWTC000000A1"), "updatedAt": fresh},
+        {**_acs_ont("HWTC000000B2", status="offline", cause="LOS"), "updatedAt": old},
+        {**_acs_ont("HWTC000000C3"), "updatedAt": "0001-01-01T00:00:00Z"},
+    ]
+    by_code = {o["code"]: o for o in _monitoring(client, net)["onts"]}
+    assert by_code["ONT-001"]["level"] == "ok" and "unknown_reason" not in by_code["ONT-001"]
+    assert by_code["ONT-002"]["level"] == "sconosciuto" and "min fa" in by_code["ONT-002"]["unknown_reason"]
+    assert by_code["ONT-003"]["level"] == "ok"  # data mancante: nessun giudizio sull'età
+
+    # OLT non raggiungibile: nessun ONT online o offline, nessun guasto calcolato.
+    fake_acs["/api/olts"][0]["reachable"] = False
+    for o in fake_acs["/api/onts"]:
+        o.update(status="offline", lastDownCause="LOS", updatedAt=fresh)
+    m = _monitoring(client, net)
+    assert {o["level"] for o in m["onts"]} == {"sconosciuto"}
+    assert "OLT Latina" in m["onts"][0]["unknown_reason"] and m["onts"][0]["warning"] == m["onts"][0]["unknown_reason"]
+    assert m["faults"] == []
+    pop = m["olts"][0]
+    assert (pop["onts_online"], pop["onts_offline"], pop["onts_unknown"]) == (0, 0, 3)
+
+    # ACS che non risponde da tempo: i dati in memoria non bastano per dire online.
+    fake_acs["/api/olts"][0]["reachable"] = True
+    for o in fake_acs["/api/onts"]:
+        o.update(status="online", lastDownCause=None)
+    acs.reset_cache()
+    client.get(f"{net['base']}/monitoring", headers=net["h"])  # lettura riuscita
+    acs._snapshot.fetched_at -= 600
+    acs._last_try = 0
+    monkeypatch.setattr(acs, "_get", lambda path: (_ for _ in ()).throw(acs.AcsError("ACS non raggiungibile")))
+    m = client.get(f"{net['base']}/monitoring", headers=net["h"]).json()
+    assert m["error"] and {o["level"] for o in m["onts"]} == {"sconosciuto"}
+    assert "ACS non raggiungibile da 10 min" in m["onts"][0]["unknown_reason"]

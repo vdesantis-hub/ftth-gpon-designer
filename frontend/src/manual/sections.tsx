@@ -381,6 +381,11 @@ export const SECTIONS: Section[] = [
         <li>
           L'app legge l'ACS con un token di <b>sola lettura</b>: non può riavviare, configurare o cancellare nulla.
         </li>
+        <li>
+          Se l'ACS non riesce a contattare un'OLT, i suoi ONT non risultano né online né offline: diventano grigi, con lo stato{' '}
+          <b>sconosciuto</b> e il motivo nella scheda. Lo stesso succede se l'app non raggiunge l'ACS da qualche minuto o se l'ultima
+          lettura di un ONT è più vecchia di 40 minuti (ACS_STALE_MINUTES). Gli ONT con stato sconosciuto non contano nella ricerca del guasto.
+        </li>
       </ul>
     ),
   },

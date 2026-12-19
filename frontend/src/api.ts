@@ -782,6 +782,8 @@ export interface MonitoredOnt {
   updated_at?: string
   link?: string | null
   warning?: string
+  /** Perché lo stato è sconosciuto (OLT o ACS non raggiungibili, lettura vecchia). */
+  unknown_reason?: string
 }
 
 export interface MonitoredOlt {
@@ -794,6 +796,7 @@ export interface MonitoredOlt {
   last_error: string | null
   onts_online: number
   onts_offline: number
+  onts_unknown?: number
   alarms: { severity: string; kind: string; text: string; time: string }[]
   link: string | null
 }

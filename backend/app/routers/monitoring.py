@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import time
+from datetime import datetime, timezone
 from collections import defaultdict
 
 from fastapi import APIRouter, Depends
@@ -36,6 +37,32 @@ OK, LOW, OFFLINE, POWER_OFF, UNKNOWN, NOT_FOUND, NO_SERIAL = (
 def _is_power_off(cause: str | None) -> bool:
     """«dying-gasp»: l'ONT ha avvisato che stava perdendo l'alimentazione (cliente che spegne), non la fibra."""
     return "dying" in (cause or "").lower()
+
+
+def _age_minutes(ts: str | None) -> float | None:
+    """Minuti trascorsi da una data ISO dell'ACS (None se manca o vale la data zero di Go)."""
+    if not ts or ts.startswith("0001"):
+        return None
+    try:
+        t = datetime.fromisoformat(ts.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if t.tzinfo is None:
+        t = t.replace(tzinfo=timezone.utc)
+    return (datetime.now(timezone.utc) - t).total_seconds() / 60
+
+
+def unknown_reason(o: dict, olt: dict | None, acs_age_s: float | None, refresh_s: int, stale_minutes: int) -> str | None:
+    """Perché lo stato dell'ONT non è affidabile: in quel caso non va mostrato online né offline."""
+    if acs_age_s is not None and acs_age_s > max(3 * refresh_s, 120):
+        return f"ACS non raggiungibile da {round(acs_age_s / 60)} min: stato non aggiornato."
+    if olt is not None and olt.get("reachable") is False:
+        name = olt.get("name") or olt.get("id")
+        return f"L'ACS non riesce a contattare l'OLT {name}: stato non aggiornato."
+    age = _age_minutes(o.get("updatedAt"))
+    if age is not None and age > stale_minutes:
+        return f"Ultima lettura dell'ACS {round(age)} min fa: stato non aggiornato."
+    return None
 
 
 def ont_level(o: dict | None, rx_low: float) -> str:
@@ -182,14 +209,24 @@ def monitoring(project_id: int, _: User = Depends(get_current_user), db: Session
     ont_nodes = [n for n in nodes if n.kind == "ont"]
     pop_olt = {n.id: str(n.attributes.get("acs_olt_id") or "") for n in nodes if n.kind == "pop"}
 
+    acs_age = time.time() - snap.fetched_at if snap.fetched_at else None
+    refresh = max(10, settings.acs_refresh_s)
     paths = _ont_paths(db, project_id, [n for n in ont_nodes if n.attributes.get("acs_serial")], codes)
     onts_out, levels = [], {}
     for n in ont_nodes:
         serial = acs.normalize_sn(n.attributes.get("acs_serial"))
         o = by_sn.get(serial) if serial else None
         level = ont_level(o, settings.acs_rx_low_dbm) if serial else NO_SERIAL
+        reason = None
+        if o is not None:
+            reason = unknown_reason(o, olts.get(o.get("oltId")), acs_age, refresh, settings.acs_stale_minutes)
+            if reason:
+                level = UNKNOWN
         levels[n.id] = level
         entry = {"node_id": n.id, "code": n.code, "serial": serial or None, "level": level}
+        if reason:
+            entry["unknown_reason"] = reason
+            entry["warning"] = reason
         if o is not None:
             olt = olts.get(o.get("oltId"), {})
             entry.update(
@@ -204,9 +241,8 @@ def monitoring(project_id: int, _: User = Depends(get_current_user), db: Session
                 pop = int(seq[0].split(":")[1])
                 expected = pop_olt.get(pop)
                 if expected and o.get("oltId") and expected != o.get("oltId"):
-                    entry["warning"] = (
-                        f"Nell'ACS l'ONT è sull'OLT {olt.get('name') or o.get('oltId')}, ma in mappa arriva da {codes.get(pop)}."
-                    )
+                    mismatch = f"Nell'ACS l'ONT è sull'OLT {olt.get('name') or o.get('oltId')}, ma in mappa arriva da {codes.get(pop)}."
+                    entry["warning"] = f"{entry['warning']} {mismatch}" if entry.get("warning") else mismatch
         onts_out.append(entry)
 
     active = [a for a in snap.alarms if not a.get("cleared") or str(a.get("cleared")).startswith("0001")]
@@ -219,8 +255,10 @@ def monitoring(project_id: int, _: User = Depends(get_current_user), db: Session
         olts_out.append({
             "node_id": nid, "code": codes.get(nid), "acs_olt_id": oid, "found": o is not None,
             "name": (o or {}).get("name"), "reachable": (o or {}).get("reachable"), "last_error": (o or {}).get("lastError"),
-            "onts_online": sum(1 for x in mine if x.get("status") == "online"),
-            "onts_offline": sum(1 for x in mine if x.get("status") == "offline"),
+            # OLT non raggiungibile: lo stato degli ONT è quello vecchio, non si conta come online o offline.
+            "onts_online": 0 if (o or {}).get("reachable") is False else sum(1 for x in mine if x.get("status") == "online"),
+            "onts_offline": 0 if (o or {}).get("reachable") is False else sum(1 for x in mine if x.get("status") == "offline"),
+            "onts_unknown": len(mine) if (o or {}).get("reachable") is False else 0,
             "alarms": [{"severity": a.get("severity"), "kind": a.get("kind"), "text": a.get("text"), "time": a.get("time")}
                        for a in active if a.get("oltId") == oid and a.get("kind") in ("olt-down", "pon-down", "trap")][:20],
             "link": acs.public_link("olt", oid),
